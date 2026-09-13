@@ -5,7 +5,6 @@ import { AuthScopes, FeatureSlug } from '@shared/config/plans';
 import { getPlanLimits, hasFeature, isExperimental } from './billing';
 import { TEST_TOKEN_HEADER } from '@shared/tests/http';
 import { PROTOCOL_HEADER } from '@shared/config/protocol';
-import { Redis } from '@upstash/redis/cloudflare';
 import { cors as baseCors } from 'hono/cors';
 import { createMiddleware } from 'hono/factory';
 import { AppHeaders } from '../constants';
