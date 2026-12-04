@@ -650,6 +650,47 @@ body {
   color: var(--vscode-foreground);
   letter-spacing: 0;
   user-select: all;
+  /* Wrap long keys and keep newlines; tall values scroll. */
+  white-space: pre-wrap;
+  word-break: break-all;
+  text-overflow: clip;
+  max-height: 8lh;
+  overflow-y: auto;
+}
+
+.secret-field-value {
+  align-items: flex-start;
+}
+
+/* ── Secret textarea ───────────────────────────────────── */
+.secret-textarea {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+}
+
+.secret-textarea-field {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.secret-textarea-input {
+  flex: 1;
+  font-family: var(--vscode-editor-font-family, monospace);
+  word-break: break-all;
+  resize: none;
+  field-sizing: content;
+  min-height: calc(1lh + 14px);
+  max-height: calc(10lh + 14px);
+  overflow-y: auto;
+}
+
+.secret-textarea-hint {
+  font-size: 11px;
+  color: var(--vscode-descriptionForeground);
 }
 
 .secret-row-actions {
@@ -747,6 +788,36 @@ body {
 
 .vault-add-row .vault-input {
   flex: 1;
+}
+
+.vault-add-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+}
+
+.vault-add-batch {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 200px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: 12px;
+}
+
+.vault-add-batch li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.vault-add-batch .skipped {
+  color: var(--vscode-descriptionForeground);
 }
 
 /* ── Shared inputs & buttons ───────────────────────────── */
