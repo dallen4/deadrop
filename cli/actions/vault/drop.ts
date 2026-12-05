@@ -109,9 +109,8 @@ export async function vaultDrop(
     environments,
     cloud: { name: remoteName, authToken: token },
   });
-  ctx.maxGrabbers = options.grabbers
-    ? Number(options.grabbers)
-    : null;
+  // env keys never expire, so one recipient unless asked for more
+  ctx.maxGrabbers = Number(options.grabbers ?? 1);
 
   await dropSecret(ctx, sessionToken);
 }
