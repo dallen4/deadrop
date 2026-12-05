@@ -237,10 +237,8 @@ export const createDropHandlers = <
         `Handshake received from ${grabberId}, deriving drop key...`,
       );
 
-      if (version !== PROTOCOL_VERSION) {
-        logger.error(
-          `Grabber ${grabberId} is on an older deadrop. Both sides need to update.`,
-        );
+      const failGrabber = (reason: string) => {
+        logger.error(`Grabber ${grabberId} ${reason}`);
 
         grabber.status = GrabberStatus.Failed;
 
@@ -250,13 +248,24 @@ export const createDropHandlers = <
         };
 
         sendEvent(failed);
-        return;
-      }
+      };
 
-      const dropKey = await decapsulateKey(input, ctx.keyPair!, {
-        dropId: ctx.id!,
-        linkSecret: ctx.linkSecret!,
-      });
+      if (version !== PROTOCOL_VERSION)
+        return failGrabber(
+          'is on an older deadrop. Both sides need to update.',
+        );
+
+      let dropKey: CryptoKey;
+
+      try {
+        dropKey = await decapsulateKey(input, ctx.keyPair!, {
+          dropId: ctx.id!,
+          linkSecret: ctx.linkSecret!,
+        });
+      } catch {
+        // a wrong-size ciphertext is a downgrade or a broken peer
+        return failGrabber('sent an invalid key exchange.');
+      }
 
       grabber.dropKey = dropKey;
 

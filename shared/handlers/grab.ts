@@ -94,19 +94,30 @@ export const createGrabHandlers = <
 
       logger.info('Handshake request received...');
 
-      if (version !== PROTOCOL_VERSION) {
-        logger.error(
-          'Dropper is on an older deadrop. Both sides need to update.',
-        );
+      const fail = (reason: string) => {
+        logger.error(reason);
         sendEvent({ type: GrabEventType.Failure });
         cleanupSession(ctx);
-        return;
+      };
+
+      if (version !== PROTOCOL_VERSION)
+        return fail(
+          'Dropper is on an older deadrop. Both sides need to update.',
+        );
+
+      let encapsulated: Awaited<ReturnType<typeof encapsulateKey>>;
+
+      try {
+        encapsulated = await encapsulateKey(input, {
+          dropId: ctx.id!,
+          linkSecret: ctx.linkSecret!,
+        });
+      } catch {
+        // a wrong-size public key is a downgrade or a broken peer
+        return fail('Dropper sent an invalid key exchange.');
       }
 
-      const { cipherText, key: grabKey } = await encapsulateKey(
-        input,
-        { dropId: ctx.id!, linkSecret: ctx.linkSecret! },
-      );
+      const { cipherText, key: grabKey } = encapsulated;
 
       logger.info('Grab key derived successfully...');
 

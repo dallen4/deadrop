@@ -78,7 +78,8 @@ export const encapsulateKey = async (
   };
 };
 
-export const decapsulateKey = (
+// async so a malformed ciphertext rejects like encapsulateKey does
+export const decapsulateKey = async (
   cipherText: string,
   { secretKey }: KemKeyPair,
   binding: SessionBinding,
