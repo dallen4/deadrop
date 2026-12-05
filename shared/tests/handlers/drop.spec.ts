@@ -9,16 +9,17 @@ import {
 import { createDropHandlers } from 'handlers/drop';
 import { initDropContext } from 'lib/machines/drop';
 import {
-  deriveKey,
+  decryptRaw,
+  encapsulateKey,
   encryptRaw,
-  exportKey,
-  generateKeyPair,
+  exportPublicKey,
+  hashCipherText,
   hashRaw,
-  importKey,
 } from 'lib/crypto/operations';
+import { PROTOCOL_VERSION } from 'config/protocol';
 import { generateIV } from 'lib/util';
 import { MessageType } from 'lib/constants';
-import { GrabberStatus } from 'types/drop';
+import { DropContext, GrabberStatus } from 'types/drop';
 import { DropMessage, HandshakeMessage } from 'types/messages';
 import type { DataConnection } from 'peerjs';
 import type Peer from 'peerjs';
@@ -70,18 +71,24 @@ const fetchJson = (body: unknown, status = 200) =>
     }),
   );
 
-// simulates a grabber sending its handshake & deriving the same shared
-// secret independently, to confirm the dropper's derived key actually
-// decrypts what the dropper sent
-const grabberHandshake = async (dropperPublicKeyExport: string) => {
-  const keyPair = await generateKeyPair();
-  const dropperPubKey = await importKey(dropperPublicKeyExport, []);
-  const grabKey = await deriveKey(keyPair.privateKey, dropperPubKey);
+const sentPayload = (connection: DataConnection) =>
+  (
+    (connection.send as ReturnType<typeof vi.fn>).mock
+      .calls[0][0] as DropMessage
+  ).payload;
 
-  return {
-    publicKeyExport: await exportKey(keyPair.publicKey),
-    grabKey,
-  };
+// simulates a grabber encapsulating against the dropper's public key,
+// to confirm both sides land on the same shared key
+const grabberHandshake = async (
+  ctx: DropContext,
+  linkSecret = ctx.linkSecret!,
+) => {
+  const { cipherText, key: grabKey } = await encapsulateKey(
+    exportPublicKey(ctx.keyPair!),
+    { dropId: ctx.id!, linkSecret },
+  );
+
+  return { cipherText, grabKey };
 };
 
 describe('createDropHandlers (multidrop)', () => {
@@ -173,20 +180,18 @@ describe('createDropHandlers (multidrop)', () => {
     fakePeer.connect(connA.connection);
     fakePeer.connect(connB.connection);
 
-    const grabberA = await grabberHandshake(
-      await exportKey(ctx.keyPair!.publicKey),
-    );
-    const grabberB = await grabberHandshake(
-      await exportKey(ctx.keyPair!.publicKey),
-    );
+    const grabberA = await grabberHandshake(ctx);
+    const grabberB = await grabberHandshake(ctx);
 
     const handshakeA: HandshakeMessage = {
       type: MessageType.Handshake,
-      input: grabberA.publicKeyExport,
+      version: PROTOCOL_VERSION,
+      input: grabberA.cipherText,
     };
     const handshakeB: HandshakeMessage = {
       type: MessageType.Handshake,
-      input: grabberB.publicKeyExport,
+      version: PROTOCOL_VERSION,
+      input: grabberB.cipherText,
     };
 
     await connA.emitData(handshakeA);
@@ -225,6 +230,13 @@ describe('createDropHandlers (multidrop)', () => {
 
     expect(payloadA.payload).toEqual(expectedCipherA);
     expect(payloadB.payload).toEqual(expectedCipherB);
+
+    await expect(
+      decryptRaw(grabberA.grabKey, ctx.nonce!, payloadA.payload),
+    ).resolves.toBe('the secret');
+    await expect(
+      decryptRaw(grabberB.grabKey, ctx.nonce!, payloadB.payload),
+    ).resolves.toBe('the secret');
   });
 
   it('confirms grabbers independently and only completes/cleans up once cap is reached', async () => {
@@ -236,32 +248,34 @@ describe('createDropHandlers (multidrop)', () => {
     fakePeer.connect(connA.connection);
     fakePeer.connect(connB.connection);
 
-    const grabberA = await grabberHandshake(
-      await exportKey(ctx.keyPair!.publicKey),
-    );
-    const grabberB = await grabberHandshake(
-      await exportKey(ctx.keyPair!.publicKey),
-    );
+    const grabberA = await grabberHandshake(ctx);
+    const grabberB = await grabberHandshake(ctx);
 
     await connA.emitData({
       type: MessageType.Handshake,
-      input: grabberA.publicKeyExport,
+      version: PROTOCOL_VERSION,
+      input: grabberA.cipherText,
     });
     await connB.emitData({
       type: MessageType.Handshake,
-      input: grabberB.publicKeyExport,
+      version: PROTOCOL_VERSION,
+      input: grabberB.cipherText,
     });
 
-    const integrity = await hashRaw('the secret');
-
-    await connA.emitData({ type: MessageType.Verify, integrity });
+    await connA.emitData({
+      type: MessageType.Verify,
+      integrity: await hashCipherText(sentPayload(connA.connection)),
+    });
 
     expect(ctx.grabbers.get('grabber-a')?.status).toBe(
       GrabberStatus.Confirmed,
     );
     expect(cleanupSession).not.toHaveBeenCalled();
 
-    await connB.emitData({ type: MessageType.Verify, integrity });
+    await connB.emitData({
+      type: MessageType.Verify,
+      integrity: await hashCipherText(sentPayload(connB.connection)),
+    });
 
     expect(ctx.grabbers.get('grabber-b')?.status).toBe(
       GrabberStatus.Confirmed,
@@ -280,13 +294,12 @@ describe('createDropHandlers (multidrop)', () => {
 
     fakePeer.connect(connA.connection);
 
-    const grabberA = await grabberHandshake(
-      await exportKey(ctx.keyPair!.publicKey),
-    );
+    const grabberA = await grabberHandshake(ctx);
 
     await connA.emitData({
       type: MessageType.Handshake,
-      input: grabberA.publicKeyExport,
+      version: PROTOCOL_VERSION,
+      input: grabberA.cipherText,
     });
 
     await connA.emitData({
@@ -298,6 +311,78 @@ describe('createDropHandlers (multidrop)', () => {
       GrabberStatus.Failed,
     );
   });
+  it('derives an unusable key without the link secret', async () => {
+    const { ctx, fakePeer } = await setup(1);
+
+    const connA = createFakeConnection('grabber-a');
+
+    fakePeer.connect(connA.connection);
+
+    // a relay that swaps in its own KEM keys is in the same spot: it
+    // completes the exchange but never learns the link secret
+    const intruder = await grabberHandshake(
+      ctx,
+      'not-the-link-secret',
+    );
+
+    await connA.emitData({
+      type: MessageType.Handshake,
+      version: PROTOCOL_VERSION,
+      input: intruder.cipherText,
+    });
+
+    await expect(
+      decryptRaw(
+        intruder.grabKey,
+        ctx.nonce!,
+        sentPayload(connA.connection),
+      ),
+    ).rejects.toThrow();
+  });
+
+  it('rejects a plaintext hash so the wire never needs one', async () => {
+    const { ctx, fakePeer } = await setup(1);
+
+    const connA = createFakeConnection('grabber-a');
+
+    fakePeer.connect(connA.connection);
+
+    const grabberA = await grabberHandshake(ctx);
+
+    await connA.emitData({
+      type: MessageType.Handshake,
+      version: PROTOCOL_VERSION,
+      input: grabberA.cipherText,
+    });
+
+    await connA.emitData({
+      type: MessageType.Verify,
+      integrity: await hashRaw('the secret'),
+    });
+
+    expect(ctx.grabbers.get('grabber-a')?.status).toBe(
+      GrabberStatus.Failed,
+    );
+  });
+
+  it('fails a grabber on a pre-PQ handshake without sending the payload', async () => {
+    const { ctx, fakePeer } = await setup(2);
+
+    const connA = createFakeConnection('grabber-a');
+
+    fakePeer.connect(connA.connection);
+
+    await connA.emitData({
+      type: MessageType.Handshake,
+      input: '{"kty":"EC","crv":"P-384"}',
+    });
+
+    expect(ctx.grabbers.get('grabber-a')?.status).toBe(
+      GrabberStatus.Failed,
+    );
+    expect(connA.connection.send).not.toHaveBeenCalled();
+  });
+
   it('refuses connections past maxGrabbers so only one peer gets the payload', async () => {
     const { ctx, fakePeer } = await setup(1);
 
@@ -311,12 +396,11 @@ describe('createDropHandlers (multidrop)', () => {
     expect(ctx.grabbers.has('grabber-b')).toBe(false);
     expect(connB.connection.close).toHaveBeenCalled();
 
-    const grabberB = await grabberHandshake(
-      await exportKey(ctx.keyPair!.publicKey),
-    );
+    const grabberB = await grabberHandshake(ctx);
     await connB.emitData({
       type: MessageType.Handshake,
-      input: grabberB.publicKeyExport,
+      version: PROTOCOL_VERSION,
+      input: grabberB.cipherText,
     });
 
     expect(connB.connection.send).not.toHaveBeenCalled();

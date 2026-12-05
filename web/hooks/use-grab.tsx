@@ -24,6 +24,20 @@ export const useGrab = () => {
 
   const [{ value: state }, send] = useMachine(grabMachine);
 
+  // read the key from the #fragment once, then drop it from the URL so
+  // it stays out of history, Sentry, and analytics
+  useEffect(() => {
+    const linkSecret = window.location.hash.slice(1);
+    if (!linkSecret) return;
+
+    contextRef.current.linkSecret = linkSecret;
+    window.history.replaceState(
+      window.history.state,
+      '',
+      window.location.pathname + window.location.search,
+    );
+  }, []);
+
   useEffect(() => {
     const onLeaveAttempt = () => {
       throw 'Cannot navigate away, peer active';

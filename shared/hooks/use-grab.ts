@@ -9,6 +9,7 @@ import { cleanupSession } from '../lib/session';
 import type { GrabContext } from '../types/grab';
 import type { DecryptFile, HashFile } from '../types/common';
 import type { ApiHeadersSource } from './use-drop';
+import { parseGrabInput } from '../lib/util';
 
 export interface UseGrabDeps<FileType extends string | File = File> {
   apiUri: string;
@@ -73,8 +74,9 @@ export const useGrab = <FileType extends string | File = File>(
 
   const getSecret = () => contextRef.current.message;
 
-  const init = async (dropId: string) => {
-    contextRef.current.id = dropId;
+  // takes a full grab link or an `<id>#<secret>` drop code
+  const init = async (grabInput: string) => {
+    Object.assign(contextRef.current, parseGrabInput(grabInput));
 
     await baseInit();
   };

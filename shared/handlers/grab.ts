@@ -17,12 +17,10 @@ import {
 } from '../lib/constants';
 import {
   decryptRaw,
-  deriveKey,
-  exportKey,
-  generateKeyPair,
-  hashRaw,
-  importKey,
+  encapsulateKey,
+  hashCipherText,
 } from '../lib/crypto/operations';
+import { PROTOCOL_VERSION } from '../config/protocol';
 import { DropDetails } from '../types/common';
 import { IceServerCredentials } from '../types/peer';
 import { withMessageLock } from '../lib/messages';
@@ -78,16 +76,11 @@ export const createGrabHandlers = <
     timers.set(expectedType, timer);
   };
 
-  const sendPublicKey = async () => {
-    const { keyPair } = ctx;
-
-    logger.info('Beginning key exchange handshake...');
-
-    const pubKeyAsString = await exportKey(keyPair!.publicKey);
-
+  const sendCipherText = (cipherText: string) => {
     const message: HandshakeMessage = {
       type: MessageType.Handshake,
-      input: pubKeyAsString,
+      version: PROTOCOL_VERSION,
+      input: cipherText,
     };
 
     sendMessage(message);
@@ -97,14 +90,23 @@ export const createGrabHandlers = <
     clearTimer(msg.type);
 
     if (msg.type === MessageType.Handshake) {
-      const { input } = msg as HandshakeMessage;
+      const { input, version } = msg as HandshakeMessage;
 
       logger.info('Handshake request received...');
 
-      const peerPubKey = await importKey(input, []);
+      if (version !== PROTOCOL_VERSION) {
+        logger.error(
+          'Dropper is on an older deadrop. Both sides need to update.',
+        );
+        sendEvent({ type: GrabEventType.Failure });
+        cleanupSession(ctx);
+        return;
+      }
 
-      const privateKey = ctx.keyPair!.privateKey;
-      const grabKey = await deriveKey(privateKey, peerPubKey);
+      const { cipherText, key: grabKey } = await encapsulateKey(
+        input,
+        { dropId: ctx.id!, linkSecret: ctx.linkSecret! },
+      );
 
       logger.info('Grab key derived successfully...');
 
@@ -117,9 +119,9 @@ export const createGrabHandlers = <
 
       sendEvent(event);
 
-      logger.info('Acknowledging handshake, sending public key...');
+      logger.info('Acknowledging handshake, sending ciphertext...');
 
-      sendPublicKey();
+      sendCipherText(cipherText);
     } else if (msg.type === MessageType.Payload) {
       const { payload, mode, meta } = msg as DropMessage;
 
@@ -127,10 +129,22 @@ export const createGrabHandlers = <
 
       const { grabKey, nonce } = ctx;
 
-      const decryptedMessage: string | FileType =
-        mode === 'raw'
-          ? await decryptRaw(grabKey!, nonce!, payload)
-          : await file.decrypt(grabKey!, nonce!, payload, meta!);
+      let decryptedMessage: string | FileType;
+
+      try {
+        decryptedMessage =
+          mode === 'raw'
+            ? await decryptRaw(grabKey!, nonce!, payload)
+            : await file.decrypt(grabKey!, nonce!, payload, meta!);
+      } catch {
+        // a wrong link secret or a swapped key both land here
+        logger.error(
+          'Could not decrypt the drop. Check the link, or the connection was tampered with.',
+        );
+        sendEvent({ type: GrabEventType.Failure });
+        cleanupSession(ctx);
+        return;
+      }
 
       ctx.mode = mode;
       ctx.message = decryptedMessage;
@@ -145,10 +159,7 @@ export const createGrabHandlers = <
 
       logger.info('Generating payload integrity hash...');
 
-      const integrity =
-        mode === 'raw'
-          ? await hashRaw(decryptedMessage as string)
-          : await file.hash(decryptedMessage as FileType);
+      const integrity = await hashCipherText(payload);
 
       logger.info('Integrity hash computed, verifying...');
 
@@ -182,9 +193,12 @@ export const createGrabHandlers = <
   };
 
   const init = async () => {
-    ctx.keyPair = await generateKeyPair();
+    if (!ctx.linkSecret)
+      throw new Error(
+        'This grab link is missing its key. Use the full link from the dropper.',
+      );
 
-    logger.info('Key pair generated, fetching drop details...');
+    logger.info('Fetching drop details...');
 
     // the drop lookup carries the TURN credentials, so it has to land
     // before the peer can be built
@@ -237,7 +251,6 @@ export const createGrabHandlers = <
       id: ctx.id!,
       dropperId: ctx.dropperId,
       peer: ctx.peer!,
-      keyPair: ctx.keyPair,
       nonce: ctx.nonce,
     };
 

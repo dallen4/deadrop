@@ -6,8 +6,10 @@ export type BaseMessage = {
   [key: string]: any;
 };
 
+// dropper sends its KEM public key, grabber replies with the ciphertext
 export interface HandshakeMessage extends BaseMessage {
   type: MessageType.Handshake;
+  version: number;
   input: string;
 }
 

@@ -11,9 +11,9 @@ import type { SharedVault } from '../../types/config';
 export type GrabFlowProps = {
   // Controller from the shared useGrab hook.
   grab: UseGrabReturn<File>;
-  // The drop id to grab — sourced per-platform (web: ?drop= query,
-  // desktop: pasted link / deep link).
-  dropId: string;
+  // Full grab link or `<id>#<secret>` drop code (desktop: pasted link /
+  // deep link). The secret half is required to derive the key.
+  grabInput: string;
   // Platform file download (web/desktop build an object URL + anchor click).
   onDownloadFile: (file: File) => void;
   // Adopts a grabbed vault share. Omitted on surfaces with no config
@@ -23,7 +23,7 @@ export type GrabFlowProps = {
 
 export const GrabFlow = ({
   grab,
-  dropId,
+  grabInput,
   onDownloadFile,
   onSaveVault,
 }: GrabFlowProps) => {
@@ -64,8 +64,8 @@ export const GrabFlow = ({
           <Text>You are about to begin a deadrop.</Text>
           <Button
             id={'begin-grab-btn'}
-            onClick={() => init(dropId)}
-            disabled={!dropId}
+            onClick={() => init(grabInput)}
+            disabled={!grabInput}
           >
             Begin
           </Button>

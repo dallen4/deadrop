@@ -86,8 +86,8 @@ deadrop
 
 deadrop
   .command('grab')
-  .description('grab a secret with a drop ID')
-  .argument('<id>', 'drop session ID')
+  .description('grab a secret with a drop link')
+  .argument('<link>', 'full grab link or drop code (<id>#<secret>)')
   .action(grab);
 
 deadrop
