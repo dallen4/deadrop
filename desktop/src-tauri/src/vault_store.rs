@@ -326,12 +326,14 @@ pub async fn vault_rename_secret(
     old_name: String,
     new_name: String,
     environment: String,
+    // the name is bound to the value, so it moves re-wrapped in one write
+    encrypted_value: String,
 ) -> Result<(), String> {
     let db = open(&config).await?;
     let conn = db.connect().map_err(|e| e.to_string())?;
     conn.execute(
-        "UPDATE secrets SET name = ?1 WHERE name = ?2 AND environment = ?3",
-        libsql::params![new_name, old_name, environment],
+        "UPDATE secrets SET name = ?1, value = ?2 WHERE name = ?3 AND environment = ?4",
+        libsql::params![new_name, encrypted_value, old_name, environment],
     )
     .await
     .map_err(|e| e.to_string())?;

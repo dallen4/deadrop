@@ -89,6 +89,12 @@ Both machines use XState v4 (not v5):
 
 Plan limits, feature slugs, and Stripe/Clerk plan-slug mapping live here once — `worker/src/lib/billing.ts` is the enforcement source of truth (reads Clerk session claims), `web/lib/billing.ts` mirrors it for UI gating only. `tiers.ts` is presentation-only copy for the pricing page; it does not gate anything.
 
+## Vault Secrets (`shared/lib/vault-secrets.ts`)
+
+All vault secret logic lives here once: wrapping, reads, rename, cross-env copy, and the legacy migration. Platforms only supply a `SecretStore` driver of already-encrypted rows: `createDbSecretStore` (`shared/db/secrets.ts`, @libsql for cli + vscode) and `createDesktopSecretStore` (`desktop/src/lib/vault-store.ts`, Rust commands). New behavior goes in the shared module, and a new driver must pass the contract suite in `tests/lib/secrets.spec.ts`.
+
+Values are `v2 | <iv> | <data>` with the environment and name bound as AES-GCM AAD, so a ciphertext moved to another row fails to decrypt. That's why rename re-wraps. Pre-v2 `<iv> | <data>` values still read and get re-wrapped the first time a vault is used. A read-only token can't write, so shared vaults stay legacy until the owner opens theirs.
+
 ## Path Aliases (tsconfig.json)
 
 - `@api/*` → `../worker/*` (for accessing worker types from shared)
