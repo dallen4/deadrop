@@ -17,6 +17,7 @@ import {
   hashRaw,
 } from 'lib/crypto/operations';
 import { PROTOCOL_VERSION } from 'config/protocol';
+import { base64FromBytes } from 'lib/data';
 import { generateIV } from 'lib/util';
 import { MessageType } from 'lib/constants';
 import { DropContext, GrabberStatus } from 'types/drop';
@@ -382,6 +383,31 @@ describe('createDropHandlers (multidrop)', () => {
     );
     expect(connA.connection.send).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ['a P-384-only ciphertext', 97],
+    ['an ML-KEM-only ciphertext', 1568],
+  ])(
+    'fails a grabber that sends %s under the current version',
+    async (_, len) => {
+      const { ctx, fakePeer } = await setup(2);
+
+      const connA = createFakeConnection('grabber-a');
+
+      fakePeer.connect(connA.connection);
+
+      await connA.emitData({
+        type: MessageType.Handshake,
+        version: PROTOCOL_VERSION,
+        input: base64FromBytes(new Uint8Array(len)),
+      });
+
+      expect(ctx.grabbers.get('grabber-a')?.status).toBe(
+        GrabberStatus.Failed,
+      );
+      expect(connA.connection.send).not.toHaveBeenCalled();
+    },
+  );
 
   it('refuses connections past maxGrabbers so only one peer gets the payload', async () => {
     const { ctx, fakePeer } = await setup(1);
