@@ -1,3 +1,8 @@
+export const OutdatedClient = {
+  message:
+    'This version of deadrop is out of date. Update it on both ends to drop or grab.',
+};
+
 export const SessionNotFound = {
   error: 'Session not found',
 };

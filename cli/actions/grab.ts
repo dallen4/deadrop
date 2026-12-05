@@ -18,8 +18,9 @@ import { cleanupSession } from 'lib/session';
 import { getSessionToken } from 'lib/auth/clerk';
 import { tryParseVaultShare } from '@shared/lib/vault-share';
 import { saveGrabbedVault } from 'logic/vault-grab';
+import { parseGrabInput } from '@shared/lib/util';
 
-export const grab = async (id: string) => {
+export const grab = async (link: string) => {
   const ctx = initGrabContext();
 
   let currState = grabMachine.initialState;
@@ -58,7 +59,7 @@ export const grab = async (id: string) => {
     void finish(ctx);
   };
 
-  ctx.id = id;
+  Object.assign(ctx, parseGrabInput(link));
 
   displayWelcomeMessage();
 

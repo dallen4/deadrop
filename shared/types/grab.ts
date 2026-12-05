@@ -26,7 +26,6 @@ export interface InitGrabEvent extends GrabEvent<GrabEventType.Init> {
   id: string;
   dropperId: string;
   peer: Peer;
-  keyPair: CryptoKeyPair;
   nonce: string;
 }
 

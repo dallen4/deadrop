@@ -105,9 +105,9 @@ export const useDrop = () => {
   };
 
   const dropLink = () => {
-    const dropId = contextRef.current.id!;
-    return typeof window !== 'undefined'
-      ? generateGrabUrl(dropId)
+    const { id, linkSecret } = contextRef.current;
+    return typeof window !== 'undefined' && id && linkSecret
+      ? generateGrabUrl(id, linkSecret)
       : undefined;
   };
 

@@ -4,7 +4,7 @@
 
 ## How it Works
 
-Using public key infrastructure patterns, deadrop uses AES (with GCM) and Elliptic Curve (ECDH) cryptographic methods to generate keys and obfuscate payloads, then SHA-256 is used after handoff for verifying data integrity. All key and payload communications remain solely between the two peers ("dropper" and "grabber") over a direct WebRTC connection.
+Using public key infrastructure patterns, deadrop uses AES (with GCM) and a hybrid post-quantum key exchange (ML-KEM-1024 + ECDH P-384) to generate keys and obfuscate payloads, then SHA-256 is used after handoff for verifying data integrity. All key and payload communications remain solely between the two peers ("dropper" and "grabber") over a direct WebRTC connection.
 
 ## Usage
 
@@ -13,13 +13,13 @@ Using public key infrastructure patterns, deadrop uses AES (with GCM) and Ellipt
 1. Open the deadrop panel from the activity bar
 2. Select **Drop** mode
 3. Paste or type your secret
-4. Hit **Drop** then you'll get a drop ID to share with the recipient
+4. Hit **Drop** then you'll get a drop code to share with the recipient
 
 ### Grabbing a Secret
 
 1. Open the deadrop panel from the activity bar
 2. Select **Grab** mode
-3. Enter the drop ID shared with you
+3. Enter the drop link or code shared with you
 4. Hit **Grab** then the secret will be decrypted and displayed directly in the panel
 
 > **Note:** Anonymous drops are subject to a pretty low daily limit. [Sign up for a free account](https://deadrop.io) to get a higher limit.

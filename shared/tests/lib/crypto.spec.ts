@@ -1,10 +1,12 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import {
+  decapsulateKey,
   decryptRaw,
-  deriveKey,
+  encapsulateKey,
   encryptRaw,
+  exportPublicKey,
+  generateKemKeyPair,
   generateKey,
-  generateKeyPair,
   hashRaw,
 } from 'lib/crypto/operations';
 import { generateIV } from 'lib/util';
@@ -43,18 +45,75 @@ describe('crypto operations', () => {
     expect(hash2).toEqual(hash1);
   });
 
-  it('should generate key pair and be able to derive new keys', async () => {
-    const { publicKey, privateKey } = await generateKeyPair();
+  const binding = { dropId: 'drop-id', linkSecret: 'link-secret' };
 
-    expect(publicKey).toBeInstanceOf(CryptoKey);
-    expect(publicKey.extractable).toBe(true);
-    expect(privateKey).toBeInstanceOf(CryptoKey);
-    expect(privateKey.extractable).toBe(true);
+  it('should agree on a shared key via the hybrid KEM', async () => {
+    const keyPair = generateKemKeyPair();
 
-    const symmetricKey = await deriveKey(privateKey, publicKey);
+    // ML-KEM-1024 (1568) + uncompressed P-384 point (97)
+    expect(keyPair.publicKey).toHaveLength(1665);
 
-    expect(symmetricKey).toBeInstanceOf(CryptoKey);
-    expect(symmetricKey.extractable).toBe(false);
-    expect(symmetricKey.usages).toStrictEqual(['encrypt', 'decrypt']);
+    const { cipherText, key: senderKey } = await encapsulateKey(
+      exportPublicKey(keyPair),
+      binding,
+    );
+    const receiverKey = await decapsulateKey(
+      cipherText,
+      keyPair,
+      binding,
+    );
+
+    for (const key of [senderKey, receiverKey]) {
+      expect(key).toBeInstanceOf(CryptoKey);
+      expect(key.extractable).toBe(false);
+      expect(key.usages).toStrictEqual(['encrypt', 'decrypt']);
+    }
+
+    const iv = generateIV();
+    const encrypted = await encryptRaw(senderKey, iv, 'hello');
+
+    await expect(
+      decryptRaw(receiverKey, iv, encrypted),
+    ).resolves.toBe('hello');
+  });
+
+  it('should not agree with a different key pair', async () => {
+    const { cipherText, key: senderKey } = await encapsulateKey(
+      exportPublicKey(generateKemKeyPair()),
+      binding,
+    );
+    // ML-KEM rejects implicitly: a wrong key yields a junk secret
+    const wrongKey = await decapsulateKey(
+      cipherText,
+      generateKemKeyPair(),
+      binding,
+    );
+
+    const iv = generateIV();
+    const encrypted = await encryptRaw(senderKey, iv, 'hello');
+
+    await expect(
+      decryptRaw(wrongKey, iv, encrypted),
+    ).rejects.toThrow();
+  });
+
+  it('should not agree when the link secret or drop differs', async () => {
+    const keyPair = generateKemKeyPair();
+    const { cipherText, key: senderKey } = await encapsulateKey(
+      exportPublicKey(keyPair),
+      binding,
+    );
+
+    const iv = generateIV();
+    const encrypted = await encryptRaw(senderKey, iv, 'hello');
+
+    for (const other of [
+      { ...binding, linkSecret: 'other-secret' },
+      { ...binding, dropId: 'other-drop' },
+    ]) {
+      const key = await decapsulateKey(cipherText, keyPair, other);
+
+      await expect(decryptRaw(key, iv, encrypted)).rejects.toThrow();
+    }
   });
 });

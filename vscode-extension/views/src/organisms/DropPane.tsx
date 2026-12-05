@@ -17,6 +17,7 @@ import {
 import { postMessage, onMessage } from '../vscode';
 import { initPeerFromConfig } from '../lib/peer';
 import { cleanupSession } from '../lib/session';
+import { formatDropCode } from '@shared/lib/util';
 
 type Props = { config: ExtensionConfig };
 
@@ -24,7 +25,7 @@ export default function DropPane({ config }: Props) {
   const contextRef = useRef<DropContext>(initDropContext());
   const [content, setContent] = useState('');
   const [mode, setMode] = useState<DropMode>(DropMode.Text);
-  const [dropId, setDropId] = useState<string | null>(null);
+  const [dropCode, setDropCode] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
 
   const [{ value: state }, send] = useMachine(dropMachine);
@@ -63,10 +64,11 @@ export default function DropPane({ config }: Props) {
     });
   }, []);
 
-  // Capture drop ID once machine reaches Ready state
+  // Capture the drop code (id + link secret) once Ready
   useEffect(() => {
-    if (state === DropState.Ready && contextRef.current.id) {
-      setDropId(contextRef.current.id);
+    const { id, linkSecret } = contextRef.current;
+    if (state === DropState.Ready && id && linkSecret) {
+      setDropCode(formatDropCode(id, linkSecret));
     }
   }, [state]);
 
@@ -123,15 +125,15 @@ export default function DropPane({ config }: Props) {
           <p className={`status-label ${isError ? 'error' : ''}`}>
             {statusLabel[state as DropState] ?? String(state)}
           </p>
-          {dropId && !isComplete && !isError && (
+          {dropCode && !isComplete && !isError && (
             <div className="drop-id">
-              <span>Drop ID</span>
-              <code>{dropId}</code>
+              <span>Drop code</span>
+              <code>{dropCode}</code>
               <button
                 className="action-btn"
-                onClick={() => navigator.clipboard.writeText(dropId)}
+                onClick={() => navigator.clipboard.writeText(dropCode)}
               >
-                Copy Drop ID
+                Copy drop code
               </button>
             </div>
           )}
