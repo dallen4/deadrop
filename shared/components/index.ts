@@ -3,6 +3,8 @@
 // shares the headless hooks (shared/hooks/use-drop, use-grab).
 export { MainWrapper } from './atoms/MainWrapper';
 export { QRCode } from './atoms/QRCode';
+export { SecretValueInput } from './atoms/SecretValueInput';
+export type { SecretValueInputProps } from './atoms/SecretValueInput';
 
 export { default as DropLog } from './molecules/DropLog';
 export { default as StepCard } from './molecules/StepCard';
