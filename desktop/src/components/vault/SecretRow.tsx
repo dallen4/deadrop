@@ -260,14 +260,17 @@ export const SecretRow = ({
                 : 'dimmed'
             }
             ff={'monospace'}
-            truncate
+            translate={'no'}
             pb={6}
             maw={'100%'}
-            // alignSelf stops the Stack stretching it, so the hit area ends
-            // with the value; truncate still ellipsises at the pane edge.
+            // Wrap long keys and keep newlines; tall values scroll.
             style={{
               alignSelf: 'flex-start',
               cursor: 'pointer',
+              whiteSpace: 'pre-wrap',
+              wordBreak: 'break-all',
+              maxHeight: '8lh',
+              overflowY: 'auto',
             }}
             onClick={() => clipboard.copy(revealedValue)}
           >

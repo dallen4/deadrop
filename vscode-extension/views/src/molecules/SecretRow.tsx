@@ -6,6 +6,7 @@ import {
 import { postMessage, onMessage } from '../vscode';
 import { unwrapSecret } from '@shared/lib/secrets';
 import IconButton from '../atoms/IconButton';
+import SecretTextarea from '../atoms/SecretTextarea';
 import {
   EyeIcon,
   EyeOffIcon,
@@ -33,7 +34,7 @@ export default function SecretRow({
   const [fetching, setFetching] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [editingName, setEditingName] = useState(false);
-  const pendingAction = useRef<'reveal' | 'copy' | null>(null);
+  const pendingAction = useRef<'reveal' | 'copy' | 'edit' | null>(null);
   const [nameDraft, setNameDraft] = useState(name);
   const [editingValue, setEditingValue] = useState(false);
   const [valueDraft, setValueDraft] = useState('');
@@ -49,9 +50,15 @@ export default function SecretRow({
         const action = pendingAction.current;
         pendingAction.current = null;
         setFetching(false);
-        unwrapSecret(envKey, msg.encryptedValue)
+        unwrapSecret(envKey, msg.encryptedValue, {
+          name,
+          environment,
+        })
           .then((plain) => {
-            if (action === 'copy') {
+            if (action === 'edit') {
+              setValueDraft(plain);
+              setEditingValue(true);
+            } else if (action === 'copy') {
               navigator.clipboard.writeText(plain).then(() =>
                 postMessage({
                   type: VaultExtensionMessageType.OnInfo,
@@ -133,14 +140,25 @@ export default function SecretRow({
     }
   }
 
+  // Edit starts from the current value, so fixing one char isn't a retype.
   function startEditValue() {
-    setValueDraft('');
-    setEditingValue(true);
+    if (revealed !== null) {
+      setValueDraft(revealed);
+      setEditingValue(true);
+      return;
+    }
+    pendingAction.current = 'edit';
+    setFetching(true);
+    postMessage({
+      type: VaultExtensionMessageType.FetchSecret,
+      name,
+      environment,
+    });
   }
 
   async function saveValue() {
-    const next = valueDraft.trim();
-    if (!next) {
+    const next = valueDraft;
+    if (!next.trim()) {
       setEditingValue(false);
       return;
     }
@@ -212,17 +230,12 @@ export default function SecretRow({
       <div className="secret-field secret-field-value">
         {editingValue ? (
           <>
-            <input
-              className="vault-input secret-field-input"
-              type="password"
-              placeholder="New value"
+            <SecretTextarea
               autoFocus
               value={valueDraft}
-              onChange={(e) => setValueDraft(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') saveValue();
-                if (e.key === 'Escape') setEditingValue(false);
-              }}
+              onChange={setValueDraft}
+              onSubmit={saveValue}
+              onCancel={() => setEditingValue(false)}
               disabled={saving}
             />
             <IconButton
@@ -245,6 +258,7 @@ export default function SecretRow({
         ) : (
           <>
             <span
+              translate="no"
               className={`secret-value-display${revealed ? ' revealed' : ''}`}
             >
               {revealed ?? '\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022'}
@@ -272,6 +286,7 @@ export default function SecretRow({
               </IconButton>
               <IconButton
                 onClick={startEditValue}
+                disabled={fetching}
                 title="Edit value"
                 aria-label="Edit value"
               >

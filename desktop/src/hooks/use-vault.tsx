@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAuth } from '@clerk/react';
 import { showNotification } from '@mantine/notifications';
 import { initEnvKey } from '@shared/lib/vault';
-import { unwrapSecret, wrapSecret } from '@shared/lib/secrets';
+import { createVaultSecrets } from '@shared/lib/vault-secrets';
 import type {
   DeadropConfig,
   SharedVault,
@@ -35,14 +35,9 @@ import {
   pickEnvironments,
 } from '@shared/lib/vault-share';
 import {
-  addEncryptedSecret,
   attachCloudVault,
-  deleteSecret as deleteSecretRow,
+  createDesktopSecretStore,
   ensureVaultSchema,
-  getEncryptedSecret,
-  listSecretNames,
-  renameSecret as renameSecretRow,
-  updateEncryptedSecret,
 } from '../lib/vault-store';
 
 type SecretName = { name: string; environment: string };
@@ -78,11 +73,23 @@ export const useVault = () => {
     userOwnsVault(userId, cloudName).then(setOwnsActiveCloudVault);
   }, [userId, cloudName]);
 
+  // shared with cli + vscode; also binds legacy values on first use
+  const secrets = useMemo(
+    () =>
+      activeVault
+        ? createVaultSecrets(
+            activeVault,
+            createDesktopSecretStore(activeVault),
+          )
+        : null,
+    [activeVault],
+  );
+
   const refreshSecretNames = useCallback(async () => {
-    if (!activeVault) return;
+    if (!activeVault || !secrets) return;
     await ensureVaultSchema(activeVault);
-    setSecretNames(await listSecretNames(activeVault));
-  }, [activeVault]);
+    setSecretNames(await secrets.listSecretNames());
+  }, [activeVault, secrets]);
 
   useEffect(() => {
     (async () => {
@@ -377,17 +384,10 @@ export const useVault = () => {
 
   const addSecret = (name: string, value: string) =>
     withBusy(async () => {
-      if (!activeVault) return;
-      const encrypted = await wrapSecret(
-        activeVault.environments[activeEnv],
-        value,
-      );
-      await addEncryptedSecret(
-        activeVault,
-        name,
-        activeEnv,
-        encrypted,
-      );
+      if (!secrets) return;
+      await secrets.addSecrets([
+        { name, environment: activeEnv, value },
+      ]);
       await refreshSecretNames();
     });
 
@@ -397,17 +397,8 @@ export const useVault = () => {
     value: string,
   ) =>
     withBusy(async () => {
-      if (!activeVault) return;
-      const encrypted = await wrapSecret(
-        activeVault.environments[environment],
-        value,
-      );
-      await updateEncryptedSecret(
-        activeVault,
-        name,
-        environment,
-        encrypted,
-      );
+      if (!secrets) return;
+      await secrets.updateSecret({ name, environment, value });
     });
 
   const renameSecret = (
@@ -416,61 +407,26 @@ export const useVault = () => {
     environment: string,
   ) =>
     withBusy(async () => {
-      if (!activeVault) return;
-      await renameSecretRow(
-        activeVault,
-        oldName,
-        newName,
-        environment,
-      );
+      if (!secrets) return;
+      await secrets.renameSecret(oldName, newName, environment);
       await refreshSecretNames();
     });
 
   const deleteSecret = (name: string, environment: string) =>
     withBusy(async () => {
-      if (!activeVault) return;
-      await deleteSecretRow(activeVault, name, environment);
+      if (!secrets) return;
+      await secrets.removeSecret(name, environment);
       await refreshSecretNames();
     });
 
-  // Each environment holds its own key, so a cross-env copy is an
-  // unwrap-then-rewrap, and it upserts because (name, env) is the PK.
   const copySecretTo = (
     name: string,
     fromEnv: string,
     toEnv: string,
   ) =>
     withBusy(async () => {
-      if (!activeVault) return;
-      const encrypted = await getEncryptedSecret(
-        activeVault,
-        name,
-        fromEnv,
-      );
-      if (!encrypted) throw new Error('Secret not found.');
-      const value = await unwrapSecret(
-        activeVault.environments[fromEnv],
-        encrypted,
-      );
-      const rewrapped = await wrapSecret(
-        activeVault.environments[toEnv],
-        value,
-      );
-      const existing = await getEncryptedSecret(
-        activeVault,
-        name,
-        toEnv,
-      );
-      if (existing) {
-        await updateEncryptedSecret(
-          activeVault,
-          name,
-          toEnv,
-          rewrapped,
-        );
-      } else {
-        await addEncryptedSecret(activeVault, name, toEnv, rewrapped);
-      }
+      if (!secrets) return;
+      await secrets.copySecret(name, fromEnv, toEnv);
       await refreshSecretNames();
     });
 
@@ -478,17 +434,8 @@ export const useVault = () => {
     name: string,
     environment: string,
   ): Promise<string> => {
-    if (!activeVault) throw new Error('No active vault.');
-    const encrypted = await getEncryptedSecret(
-      activeVault,
-      name,
-      environment,
-    );
-    if (!encrypted) throw new Error('Secret not found.');
-    return unwrapSecret(
-      activeVault.environments[environment],
-      encrypted,
-    );
+    if (!secrets) throw new Error('No active vault.');
+    return secrets.getSecret(name, environment);
   };
 
   return {
