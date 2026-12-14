@@ -1,5 +1,12 @@
 # web
 
+## 1.0.12
+
+### Patch Changes
+
+- Updated dependencies [8706e8d]
+  - shared@1.9.0
+
 ## 1.0.11
 
 ### Patch Changes

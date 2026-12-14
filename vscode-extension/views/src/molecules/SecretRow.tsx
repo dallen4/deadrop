@@ -50,7 +50,10 @@ export default function SecretRow({
         const action = pendingAction.current;
         pendingAction.current = null;
         setFetching(false);
-        unwrapSecret(envKey, msg.encryptedValue)
+        unwrapSecret(envKey, msg.encryptedValue, {
+          name,
+          environment,
+        })
           .then((plain) => {
             if (action === 'edit') {
               setValueDraft(plain);

@@ -228,7 +228,7 @@ vaultRoot
     'environments to include (defaults to the active environment)',
   )
   .option('--expires <duration>', 'token lifetime', '30d')
-  .option('-g, --grabbers <n>', 'number of recipients')
+  .option('-g, --grabbers <n>', 'number of recipients', '1')
   .action(vaultDrop);
 
 vaultRoot
