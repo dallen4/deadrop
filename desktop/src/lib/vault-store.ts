@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { vaultSyncUrl } from '@shared/lib/turso/utils';
 import type { VaultDBConfig } from '@shared/types/config';
+import type { SecretStore } from '@shared/lib/vault-secrets';
 
 // Thin, dumb passthrough to the Rust vault_* commands
 // (desktop/src-tauri/src/vault_store.rs). Every value here is either
@@ -82,12 +83,14 @@ export async function renameSecret(
   oldName: string,
   newName: string,
   environment: string,
+  encryptedValue: string,
 ): Promise<void> {
   await invoke('vault_rename_secret', {
     config: toDto(vault),
     oldName,
     newName,
     environment,
+    encryptedValue,
   });
 }
 
@@ -110,3 +113,40 @@ export async function attachCloudVault(
 ): Promise<string> {
   return invoke('vault_attach_cloud', { config: toDto(vault) });
 }
+
+// desktop's SecretStore driver; the logic is in shared/lib/vault-secrets
+export const createDesktopSecretStore = (
+  vault: VaultDBConfig,
+): SecretStore => ({
+  list: async (environment) => {
+    const names = (await listSecretNames(vault)).filter(
+      (row) => !environment || row.environment === environment,
+    );
+
+    return Promise.all(
+      names.map(async (row) => ({
+        ...row,
+        value:
+          (await getEncryptedSecret(
+            vault,
+            row.name,
+            row.environment,
+          )) ?? '',
+      })),
+    );
+  },
+  get: (name, environment) =>
+    getEncryptedSecret(vault, name, environment),
+  insert: async (secrets) => {
+    for (const { name, environment, value } of secrets)
+      await addEncryptedSecret(vault, name, environment, value);
+  },
+  update: ({ name, environment, value }) =>
+    updateEncryptedSecret(vault, name, environment, value),
+  rename: (oldName, { name, environment, value }) =>
+    renameSecret(vault, oldName, name, environment, value),
+  remove: (name, environment) =>
+    deleteSecret(vault, name, environment),
+  // every Rust write already syncs
+  sync: async () => {},
+});

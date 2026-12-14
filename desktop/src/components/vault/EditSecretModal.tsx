@@ -4,11 +4,11 @@ import {
   Button,
   Group,
   Modal,
-  PasswordInput,
   Stack,
   TextInput,
 } from '@mantine/core';
 import { IconAlertTriangle } from '@tabler/icons-react';
+import { SecretValueInput } from '@shared/components';
 import { errorMessage } from '../../lib/util';
 
 export const EditSecretModal = ({
@@ -82,6 +82,7 @@ export const EditSecretModal = ({
       opened={opened}
       onClose={onClose}
       title={'Edit secret'}
+      size={'lg'}
       // Higher than the default 5dvh, short of `centered`.
       yOffset={'18dvh'}
     >
@@ -90,23 +91,17 @@ export const EditSecretModal = ({
           label={'Name'}
           value={nameValue}
           onChange={(e) => setNameValue(e.currentTarget.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && (renamed || revalued)) void save();
+          }}
           autoFocus
         />
-        <PasswordInput
-          label={'Value'}
-          // A monospace family alone renders larger than the name field;
-          // pin the size so the two inputs match.
-          styles={{
-            innerInput: {
-              fontFamily: 'monospace',
-              fontSize: 'var(--mantine-font-size-sm)',
-            },
-          }}
+        <SecretValueInput
           value={value}
           disabled={loading}
-          onChange={(e) => setValue(e.currentTarget.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') void save();
+          onChange={setValue}
+          onSubmit={() => {
+            if (renamed || revalued) void save();
           }}
         />
 

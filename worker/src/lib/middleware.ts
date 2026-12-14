@@ -67,6 +67,8 @@ export const cors = (): Middleware =>
       'Authorization',
       'Set-Cookie',
       TEST_TOKEN_HEADER,
+      // drop protocol version; allowed ahead of the clients that send it
+      'X-Deadrop-Protocol',
     ],
     allowMethods: ['GET', 'POST', 'DELETE', 'HEAD', 'OPTIONS'],
     credentials: true,

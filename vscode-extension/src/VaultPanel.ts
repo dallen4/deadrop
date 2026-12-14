@@ -99,11 +99,7 @@ export class VaultPanel {
             await this._onFetchSecret(msg.name, msg.environment);
             break;
           case VaultExtensionMessageType.AddSecret:
-            await this._onAddSecret(
-              msg.name,
-              msg.value,
-              msg.environment,
-            );
+            await this._onAddSecret(msg.secrets, msg.environment);
             break;
           case VaultExtensionMessageType.UpdateSecret:
             await this._onUpdateSecret(
@@ -495,19 +491,20 @@ export class VaultPanel {
   }
 
   private async _onAddSecret(
-    name: string,
-    value: string,
+    secrets: { name: string; value: string }[],
     environment: string,
   ) {
     if (!this._activeVault) return;
     try {
       const { run } = openVaultHelpers(this._activeVault);
 
-      await run((h) => h.addSecrets([{ name, value, environment }]));
+      await run((h) =>
+        h.addSecrets(secrets.map((s) => ({ ...s, environment }))),
+      );
 
       this.sendMessage({
         type: VaultWebviewMessageType.SecretAdded,
-        name,
+        names: secrets.map((s) => s.name),
         environment,
       });
     } catch (e) {

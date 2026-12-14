@@ -44,12 +44,17 @@ git diff origin/main...HEAD
 
 ### 2. Identify affected tracked packages
 
-Check which workspace directories appear in the changed file paths. Only care about packages tracked by changesets (per `.changeset/config.json` — currently `cli`; `web`, `worker`, `shared` are ignored).
+Check which workspace directories appear in the changed file paths. Every workspace is tracked except `tests` (see `.changeset/config.json`).
 
 Map changed paths to packages:
 - `cli/**` → `cli`
-- `shared/**` → only if it ships a user-visible behavior change consumed by `cli`
-- `web/**`, `worker/**` → ignored (not tracked)
+- `web/**` → `web`
+- `worker/**` → `worker`
+- `desktop/**` → `desktop`
+- `vscode-extension/**` → `deadrop-vsc`
+- `shared/**` → depends on what changed:
+  - **UI-only** (`shared/components/**`, `shared/hooks/**`, or helpers only they use): do NOT list `shared`. List the apps that consume the change instead. `shared` is private, so its version is bookkeeping, and listing it cascades a patch to every dependent (cli and worker included) via `workspace:*`.
+  - **Anything else** (crypto, machines, handlers, types, config, db): list `shared` and let the cascade bump its dependents.
 
 If no tracked packages are affected, inform the user and exit — no changeset needed.
 
@@ -127,7 +132,7 @@ Diffs current branch vs `alpha`.
 
 ## Notes
 
-- Only packages listed in `.changeset/config.json` → `ignore` are excluded. Currently: `web`, `worker`, `shared`.
+- Only packages listed in `.changeset/config.json` → `ignore` are excluded. Currently: `tests`.
 - If multiple tracked packages changed, the changeset can list all of them — changesets supports multiple package entries per file.
 - Do NOT auto-commit the changeset. Leave that to the user so they can include it in the right PR.
 - Do NOT use `changeset` CLI interactively — write the file directly so the summary can be high-quality prose rather than a one-liner typed in a prompt.
