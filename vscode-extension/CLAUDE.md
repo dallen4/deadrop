@@ -91,7 +91,7 @@ All communication between host and webview is via `postMessage`. Use `postMessag
 | webview → host | `VaultExtensionMessageType.CreateVault` | `name: string` |
 | webview → host | `VaultExtensionMessageType.CreateEnvironment` | `name: string` |
 | webview → host | `VaultExtensionMessageType.FetchSecret` | `name: string, environment: string` |
-| webview → host | `VaultExtensionMessageType.AddSecret` | `name: string, value: string, environment: string` |
+| webview → host | `VaultExtensionMessageType.AddSecret` | `secrets: { name, value }[], environment: string` |
 | webview → host | `VaultExtensionMessageType.UpdateSecret` | `name: string, value: string, environment: string` |
 | webview → host | `VaultExtensionMessageType.DeleteSecret` | `name: string, environment: string` |
 | webview → host | `VaultExtensionMessageType.OnInfo` | `message: string` |
@@ -99,7 +99,7 @@ All communication between host and webview is via `postMessage`. Use `postMessag
 | host → webview | `VaultWebviewMessageType.Init` | `config: ExtensionConfig` |
 | host → webview | `VaultWebviewMessageType.SecretNames` | `names: { name, environment }[]` |
 | host → webview | `VaultWebviewMessageType.SecretPayload` | `name, environment, encryptedValue: string` |
-| host → webview | `VaultWebviewMessageType.SecretAdded` | `name, environment: string` |
+| host → webview | `VaultWebviewMessageType.SecretAdded` | `names: string[], environment: string` |
 | host → webview | `VaultWebviewMessageType.SecretUpdated` | `name, environment: string` |
 | host → webview | `VaultWebviewMessageType.SecretDeleted` | `name, environment: string` |
 | host → webview | `VaultWebviewMessageType.EnvironmentCreated` | `name: string, key: string` |
@@ -126,9 +126,10 @@ Two-column layout:
 
 `SecretRow` component (self-contained):
 - Local state: `revealed`, `editMode`, `fetching`
-- `pendingAction` ref (`'reveal' | 'copy'`) disambiguates `FetchSecret` round-trips (reveal shows inline, copy writes to clipboard via `navigator.clipboard`)
+- `pendingAction` ref (`'reveal' | 'copy' | 'edit'`) disambiguates `FetchSecret` round-trips (reveal shows inline, copy writes to clipboard via `navigator.clipboard`, edit prefills the value draft)
 - Reveal auto-hides after 15 seconds
-- Edit mode: inline password input + Save/Cancel (also Escape to cancel); posts `UpdateSecret`
+- Edit mode: `SecretTextarea` (autosizing, masked until toggled, ⌘/Ctrl+Enter saves, Escape cancels); posts `UpdateSecret`. Values are never trimmed
+- `AddSecretForm` splits a pasted `.env` snippet (`shared/lib/env-paste.ts`) into one batched `AddSecret`
 
 Environments are **dynamic** — derived from `config.vaultEnvironmentKeys` on `Init`. No hardcoded environment names. Vaults start with only `development`; users create additional environments via the `+` button. `EnvironmentCreated` adds the new key to local state and `configRef`.
 

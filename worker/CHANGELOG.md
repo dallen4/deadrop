@@ -1,5 +1,12 @@
 # worker
 
+## 1.8.3
+
+### Patch Changes
+
+- Updated dependencies [8706e8d]
+  - shared@1.9.0
+
 ## 1.8.2
 
 ### Patch Changes

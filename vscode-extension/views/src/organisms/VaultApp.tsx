@@ -52,10 +52,17 @@ export default function VaultApp() {
         case VaultWebviewMessageType.SecretAdded:
           setSecrets((prev) => [
             ...prev,
-            { name: msg.name, environment: msg.environment },
+            ...msg.names.map((name) => ({
+              name,
+              environment: msg.environment,
+            })),
           ]);
           setAddingSecret(false);
-          showToast(`Secret "${msg.name}" added.`);
+          showToast(
+            msg.names.length === 1
+              ? `Secret "${msg.names[0]}" added.`
+              : `${msg.names.length} secrets added.`,
+          );
           break;
         case VaultWebviewMessageType.SecretUpdated:
           showToast(`Secret "${msg.name}" updated.`);
@@ -90,6 +97,9 @@ export default function VaultApp() {
           setCloudSync(true);
           setCloudSyncing(false);
           showToast('Cloud sync enabled.');
+          break;
+        case VaultWebviewMessageType.CloudSyncUnchanged:
+          setCloudSyncing(false);
           break;
         case VaultWebviewMessageType.CloudSyncDisabled:
           setCloudSync(false);
@@ -154,12 +164,13 @@ export default function VaultApp() {
     });
   }
 
-  function handleAddSecret(name: string, value: string) {
+  function handleAddSecret(
+    secrets: { name: string; value: string }[],
+  ) {
     setAddingSecret(true);
     postMessage({
       type: VaultExtensionMessageType.AddSecret,
-      name,
-      value,
+      secrets,
       environment: activeEnv,
     });
   }
@@ -311,6 +322,7 @@ export default function VaultApp() {
             <AddSecretForm
               activeEnv={activeEnv}
               disabled={addingSecret}
+              existingNames={filtered.map((s) => s.name)}
               onSubmit={handleAddSecret}
             />
           </main>

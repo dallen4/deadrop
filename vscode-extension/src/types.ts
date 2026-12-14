@@ -71,6 +71,7 @@ export enum VaultWebviewMessageType {
   EnvironmentCreated = 'environmentCreated',
   CloudSyncEnabled = 'cloudSyncEnabled',
   CloudSyncDisabled = 'cloudSyncDisabled',
+  CloudSyncUnchanged = 'cloudSyncUnchanged',
   OperationError = 'operationError',
 }
 
@@ -97,7 +98,7 @@ export type VaultExtensionMessage =
   | { type: VaultExtensionMessageType.EnableCloudSync }
   | { type: VaultExtensionMessageType.DisableCloudSync }
   | { type: VaultExtensionMessageType.FetchSecret; name: string; environment: string }
-  | { type: VaultExtensionMessageType.AddSecret; name: string; value: string; environment: string }
+  | { type: VaultExtensionMessageType.AddSecret; secrets: { name: string; value: string }[]; environment: string }
   | { type: VaultExtensionMessageType.UpdateSecret; name: string; value: string; environment: string }
   | { type: VaultExtensionMessageType.RenameSecret; oldName: string; newName: string; environment: string }
   | { type: VaultExtensionMessageType.DeleteSecret; name: string; environment: string }
@@ -109,11 +110,12 @@ export type VaultWebviewMessage =
   | { type: VaultWebviewMessageType.Init; config: ExtensionConfig }
   | { type: VaultWebviewMessageType.SecretNames; names: { name: string; environment: string }[] }
   | { type: VaultWebviewMessageType.SecretPayload; name: string; environment: string; encryptedValue: string }
-  | { type: VaultWebviewMessageType.SecretAdded; name: string; environment: string }
+  | { type: VaultWebviewMessageType.SecretAdded; names: string[]; environment: string }
   | { type: VaultWebviewMessageType.SecretUpdated; name: string; environment: string }
   | { type: VaultWebviewMessageType.SecretRenamed; oldName: string; newName: string; environment: string }
   | { type: VaultWebviewMessageType.SecretDeleted; name: string; environment: string }
   | { type: VaultWebviewMessageType.EnvironmentCreated; name: string; key: string }
   | { type: VaultWebviewMessageType.CloudSyncEnabled }
   | { type: VaultWebviewMessageType.CloudSyncDisabled }
+  | { type: VaultWebviewMessageType.CloudSyncUnchanged }
   | { type: VaultWebviewMessageType.OperationError; operation: string; message: string };

@@ -254,6 +254,7 @@ export const VaultPage = () => {
           vaultName={vault.activeVaultName}
           cloudName={vault.activeVault?.cloud?.name}
           environment={vault.activeEnv}
+          existingNames={filtered.map((s) => s.name)}
           onSubmit={vault.addSecret}
         />
       )}
