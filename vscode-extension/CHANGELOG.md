@@ -1,5 +1,17 @@
 # deadrop-vsc
 
+## 0.2.0
+
+### Minor Changes
+
+- 8706e8d: Vault secret values are now bound to their environment and name, so a value copied onto another secret's row fails to decrypt instead of loading as the wrong secret. Existing vaults upgrade the first time they're opened. Older clients can't read upgraded values, so update every app that opens the vault.
+- c9e6d2a: Vault secrets now support multi-line values. Long keys wrap instead of trailing off, and value fields grow as you type, stay masked until you show them, and save with Cmd/Ctrl+Enter. Paste a `.env` snippet into the name field to add one or many secrets at once. In VS Code, editing now starts from the current value and whitespace is no longer trimmed.
+
+### Patch Changes
+
+- Updated dependencies [8706e8d]
+  - shared@1.9.0
+
 ## 0.1.15
 
 ### Patch Changes
