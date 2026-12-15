@@ -3,6 +3,7 @@ import type {
   BaseHandlerInputs,
   EncryptFile,
   HashFile,
+  KemKeyPair,
 } from './common';
 import type { EventObject } from 'xstate/lib/types';
 import type Peer from 'peerjs';
@@ -28,15 +29,16 @@ export enum GrabberStatus {
 export type GrabberRecord = {
   peerId: string; // grabber's PeerJS id (map key)
   connection: DataConnection; // this grabber's channel
-  dropKey: CryptoKey | null; // per-grabber ECDH-derived key (null until handshake)
+  dropKey: CryptoKey | null; // per-grabber KEM-derived key (null until handshake)
+  payloadHash: string | null; // hash of the ciphertext sent to this grabber
   status: GrabberStatus;
   connectedAt: number; // Date.now()
   confirmedAt: number | null;
 };
 
 export type DropContext = BaseContext & {
-  integrity: string | null; // single payload hash (unchanged)
-  keyPair: CryptoKeyPair | null; // dropper's single keypair (unchanged)
+  integrity: string | null; // plaintext hash, local only, never sent
+  keyPair: KemKeyPair | null; // dropper's single KEM keypair
   grabbers: Map<string, GrabberRecord>; // keyed by grabber peerId
   maxGrabbers: number | null; // null = unbounded
   accepting: boolean; // false after stop / cap reached
@@ -55,7 +57,7 @@ export interface InitDropEvent extends AnyDropEvent {
   type: DropEventType.Init;
   id: string;
   peer: Peer;
-  keyPair: CryptoKeyPair;
+  keyPair: KemKeyPair;
   nonce: string;
   maxGrabbers: number | null;
 }

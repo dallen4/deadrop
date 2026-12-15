@@ -4,6 +4,7 @@ import { SERVICE_TOKEN_HEADER } from '@shared/lib/constants';
 import { AuthScopes, FeatureSlug } from '@shared/config/plans';
 import { getPlanLimits, hasFeature, isExperimental } from './billing';
 import { TEST_TOKEN_HEADER } from '@shared/tests/http';
+import { PROTOCOL_HEADER } from '@shared/config/protocol';
 import { Redis } from '@upstash/redis/cloudflare';
 import { cors as baseCors } from 'hono/cors';
 import { createMiddleware } from 'hono/factory';
@@ -14,6 +15,7 @@ import {
   AuthUnavailable,
   InvalidApiKey,
   NotAuthenticated,
+  OutdatedClient,
   PermissionDenied,
   ServiceForbidden,
 } from './messages';
@@ -243,6 +245,19 @@ export const service = () =>
     ) {
       return c.json(ServiceForbidden, 401);
     }
+
+    await next();
+  });
+
+// off until MIN_PROTOCOL_VERSION is set, so deploy order never matters:
+// ship clients first, then raise the floor once they're out. A missing
+// header means a pre-v2 client.
+export const requireProtocol = () =>
+  createMiddleware<HonoCtx>(async (c, next) => {
+    const min = Number(c.env.MIN_PROTOCOL_VERSION ?? 1);
+    const version = Number(c.req.header(PROTOCOL_HEADER) ?? 1);
+
+    if (version < min) return c.json(OutdatedClient, 426);
 
     await next();
   });

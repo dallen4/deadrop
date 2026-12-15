@@ -86,6 +86,8 @@ export const useDrop = <FileType extends string | File = File>(
 
   const getDropId = () => contextRef.current.id;
 
+  const getLinkSecret = () => contextRef.current.linkSecret;
+
   const getLogs = () => logsRef.current;
 
   return {
@@ -95,6 +97,7 @@ export const useDrop = <FileType extends string | File = File>(
     stopAccepting,
     setMaxGrabbers,
     getDropId,
+    getLinkSecret,
     getLogs,
     status: state as DropState,
     grabbers: context.grabbers,

@@ -16,6 +16,7 @@ import { initPeer } from 'lib/peer';
 import { cleanupSession } from 'lib/session';
 import { generateGrabUrl } from 'lib/util';
 import { TEST_TOKEN_HEADER } from '@shared/tests/http';
+import { formatDropCode } from '@shared/lib/util';
 import QRCode from 'qrcode';
 
 const GRABBER_EVENT_TYPES = new Set<DropEventType>([
@@ -131,9 +132,14 @@ export async function dropSecret(
 
   logInfo('Peer connected & keys generated!');
 
-  const grabLink = generateGrabUrl(ctx.id!);
+  const grabLink = generateGrabUrl(ctx.id!, ctx.linkSecret!);
 
   logInfo(`Use grab link: ${chalk.bold(grabLink)}`);
+
+  // pre-quoted so the # and ? never trip up a shell
+  const grabCommand = `deadrop grab '${formatDropCode(ctx.id!, ctx.linkSecret!)}'`;
+
+  logInfo(`Or from a terminal: ${chalk.bold(grabCommand)}`);
 
   const grabQR = await QRCode.toString(grabLink, {
     type: 'terminal',

@@ -97,12 +97,15 @@ export const webDropActor = (): DropActor => {
         });
       if (!link) throw new Error('Drop link not found after confirm');
 
-      // Extract the drop id from the grab link (?drop=<id>)
-      const id = new URL(link, baseURL).searchParams.get('drop');
-      if (!id)
-        throw new Error(`Could not parse drop id from link: ${link}`);
+      // drop code is the id plus the link's #secret (?drop=<id>#<secret>)
+      const url = new URL(link, baseURL);
+      const dropId = url.searchParams.get('drop');
+      if (!dropId || !url.hash)
+        throw new Error(
+          `Could not parse drop code from link: ${link}`,
+        );
 
-      return { id, link };
+      return { id: `${dropId}${url.hash}`, link };
     },
 
     async dispose() {
@@ -125,7 +128,7 @@ export const webGrabActor = (): GrabActor => {
       ctx = await newContext(browser);
       page = await ctx.newPage();
 
-      // Navigate to the grab link directly using the drop id
+      // Navigate to the grab link directly using the drop code
       await page.goto(
         `${baseURL.replace(/\/$/, '')}/grab?drop=${id}`,
       );

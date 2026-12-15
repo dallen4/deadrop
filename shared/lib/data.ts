@@ -36,3 +36,7 @@ export const base64FromBuffer = (buffer: ArrayBuffer): string => {
     ? btoa(binaryString)
     : Buffer.from(binaryString, 'binary').toString('base64');
 };
+
+// copies the view so subarrays don't leak their backing buffer
+export const base64FromBytes = (bytes: Uint8Array): string =>
+  base64FromBuffer(bytes.slice().buffer as ArrayBuffer);
