@@ -1,5 +1,11 @@
 # desktop
 
+## 0.7.1
+
+### Patch Changes
+
+- 74a85fe: Fix "database is locked" when opening a vault in the desktop app
+
 ## 0.7.0
 
 ### Minor Changes
