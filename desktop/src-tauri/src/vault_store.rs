@@ -22,9 +22,22 @@ pub struct VaultDbConfigDto {
 }
 
 #[derive(Serialize)]
-pub struct SecretNameDto {
+pub struct SecretDto {
     name: String,
     environment: String,
+    value: String,
+}
+
+// Every command opens its own Database, and libsql has no busy handler by
+// default, so overlapping commands on one file fail with `database is
+// locked`. One at a time in this process; the timeout covers the CLI.
+static VAULT_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+const BUSY_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
+
+fn connect(db: &libsql::Database) -> Result<libsql::Connection, String> {
+    let conn = db.connect().map_err(|e| e.to_string())?;
+    conn.busy_timeout(BUSY_TIMEOUT).map_err(|e| e.to_string())?;
+    Ok(conn)
 }
 
 const RETRYABLE_SYNC_ERRORS: [&str; 2] = ["PrimaryHandshakeTimeout", "Unavailable"];
@@ -161,11 +174,12 @@ async fn sync_if_cloud(db: &libsql::Database, config: &VaultDbConfigDto) -> Resu
 // Mirrors shared/db/init.ts's ensureSecretsSchema.
 #[tauri::command]
 pub async fn vault_ensure_schema(config: VaultDbConfigDto) -> Result<(), String> {
+    let _lock = VAULT_LOCK.lock().await;
     let db = open(&config).await?;
     if config.cloud.is_some() {
         sync_with_retry(&db, 8, 750).await?;
     }
-    let conn = db.connect().map_err(|e| e.to_string())?;
+    let conn = connect(&db)?;
     ensure_secrets_table(&conn).await
 }
 
@@ -175,6 +189,7 @@ pub async fn vault_ensure_schema(config: VaultDbConfigDto) -> Result<(), String>
 // re-pulls in place after a `-detached` backup. Cloud rows win on conflict.
 #[tauri::command]
 pub async fn vault_attach_cloud(config: VaultDbConfigDto) -> Result<String, String> {
+    let _lock = VAULT_LOCK.lock().await;
     let cloud = config
         .cloud
         .as_ref()
@@ -191,7 +206,7 @@ pub async fn vault_attach_cloud(config: VaultDbConfigDto) -> Result<String, Stri
         .build()
         .await
         .map_err(|e| e.to_string())?;
-    let local_conn = local.connect().map_err(|e| e.to_string())?;
+    let local_conn = connect(&local)?;
     ensure_secrets_table(&local_conn).await?;
     let mut rows = local_conn
         .query("SELECT name, value, environment FROM secrets", ())
@@ -226,7 +241,7 @@ pub async fn vault_attach_cloud(config: VaultDbConfigDto) -> Result<String, Stri
     let db = open_replica(&replica, cloud).await?;
     sync_with_retry(&db, 8, 750).await?;
 
-    let conn = db.connect().map_err(|e| e.to_string())?;
+    let conn = connect(&db)?;
     ensure_secrets_table(&conn).await?;
     for (name, value, environment) in secrets {
         conn.execute(
@@ -242,24 +257,37 @@ pub async fn vault_attach_cloud(config: VaultDbConfigDto) -> Result<String, Stri
 }
 
 #[tauri::command]
-pub async fn vault_list_secret_names(
+pub async fn vault_list_secrets(
     config: VaultDbConfigDto,
-) -> Result<Vec<SecretNameDto>, String> {
+    environment: Option<String>,
+) -> Result<Vec<SecretDto>, String> {
+    let _lock = VAULT_LOCK.lock().await;
     let db = open(&config).await?;
-    let conn = db.connect().map_err(|e| e.to_string())?;
-    let mut rows = conn
-        .query("SELECT name, environment FROM secrets", ())
-        .await
-        .map_err(|e| e.to_string())?;
+    let conn = connect(&db)?;
+    let mut rows = match environment {
+        Some(env) => {
+            conn.query(
+                "SELECT name, environment, value FROM secrets WHERE environment = ?1",
+                libsql::params![env],
+            )
+            .await
+        }
+        None => {
+            conn.query("SELECT name, environment, value FROM secrets", ())
+                .await
+        }
+    }
+    .map_err(|e| e.to_string())?;
 
-    let mut names = Vec::new();
+    let mut secrets = Vec::new();
     while let Some(row) = rows.next().await.map_err(|e| e.to_string())? {
-        names.push(SecretNameDto {
+        secrets.push(SecretDto {
             name: row.get::<String>(0).map_err(|e| e.to_string())?,
             environment: row.get::<String>(1).map_err(|e| e.to_string())?,
+            value: row.get::<String>(2).map_err(|e| e.to_string())?,
         });
     }
-    Ok(names)
+    Ok(secrets)
 }
 
 #[tauri::command]
@@ -268,8 +296,9 @@ pub async fn vault_get_encrypted_secret(
     name: String,
     environment: String,
 ) -> Result<Option<String>, String> {
+    let _lock = VAULT_LOCK.lock().await;
     let db = open(&config).await?;
-    let conn = db.connect().map_err(|e| e.to_string())?;
+    let conn = connect(&db)?;
     let mut rows = conn
         .query(
             "SELECT value FROM secrets WHERE name = ?1 AND environment = ?2",
@@ -291,8 +320,9 @@ pub async fn vault_add_secret(
     environment: String,
     encrypted_value: String,
 ) -> Result<(), String> {
+    let _lock = VAULT_LOCK.lock().await;
     let db = open(&config).await?;
-    let conn = db.connect().map_err(|e| e.to_string())?;
+    let conn = connect(&db)?;
     conn.execute(
         "INSERT INTO secrets (name, value, environment) VALUES (?1, ?2, ?3)",
         libsql::params![name, encrypted_value, environment],
@@ -309,8 +339,9 @@ pub async fn vault_update_secret(
     environment: String,
     encrypted_value: String,
 ) -> Result<(), String> {
+    let _lock = VAULT_LOCK.lock().await;
     let db = open(&config).await?;
-    let conn = db.connect().map_err(|e| e.to_string())?;
+    let conn = connect(&db)?;
     conn.execute(
         "UPDATE secrets SET value = ?1 WHERE name = ?2 AND environment = ?3",
         libsql::params![encrypted_value, name, environment],
@@ -329,8 +360,9 @@ pub async fn vault_rename_secret(
     // the name is bound to the value, so it moves re-wrapped in one write
     encrypted_value: String,
 ) -> Result<(), String> {
+    let _lock = VAULT_LOCK.lock().await;
     let db = open(&config).await?;
-    let conn = db.connect().map_err(|e| e.to_string())?;
+    let conn = connect(&db)?;
     conn.execute(
         "UPDATE secrets SET name = ?1, value = ?2 WHERE name = ?3 AND environment = ?4",
         libsql::params![new_name, encrypted_value, old_name, environment],
@@ -346,8 +378,9 @@ pub async fn vault_delete_secret(
     name: String,
     environment: Option<String>,
 ) -> Result<(), String> {
+    let _lock = VAULT_LOCK.lock().await;
     let db = open(&config).await?;
-    let conn = db.connect().map_err(|e| e.to_string())?;
+    let conn = connect(&db)?;
     match environment {
         Some(env) => {
             conn.execute(
@@ -421,7 +454,7 @@ mod tests {
         assert_eq!(attached, replica);
         assert!(is_replica(&attached));
 
-        let names = vault_list_secret_names(config(&attached)).await.unwrap();
+        let names = vault_list_secrets(config(&attached), None).await.unwrap();
         assert!(names.iter().any(|s| s.name == "live"));
 
         // A dead v1 cache re-pulls over v2 instead of erroring. Same order
@@ -431,7 +464,7 @@ mod tests {
         std::fs::write(&v1, b"").unwrap();
         std::fs::write(format!("{v1}{V1_INDEX}"), b"").unwrap();
         vault_ensure_schema(config(&v1)).await.unwrap();
-        let names = vault_list_secret_names(config(&v1)).await.unwrap();
+        let names = vault_list_secrets(config(&v1), None).await.unwrap();
         assert!(names.iter().any(|s| s.name == "live"));
         assert!(is_replica(&v1));
 
@@ -443,7 +476,7 @@ mod tests {
             attached
         );
         assert!(Path::new(&sibling_path(&attached, "detached")).exists());
-        let names = vault_list_secret_names(config(&attached)).await.unwrap();
+        let names = vault_list_secrets(config(&attached), None).await.unwrap();
         assert!(names.iter().any(|s| s.name == "live"));
         assert!(names.iter().any(|s| s.name == "live-detached"));
 
@@ -474,7 +507,7 @@ mod tests {
         };
 
         vault_ensure_schema(config()).await.unwrap();
-        vault_list_secret_names(config()).await.unwrap();
+        vault_list_secrets(config(), None).await.unwrap();
     }
 
     async fn vault_add_detached(location: &str) {
@@ -551,5 +584,41 @@ mod tests {
         let path = vault_attach_cloud(cloud_config(&location)).await;
 
         assert_eq!(path, Ok(location));
+    }
+
+    // the page load reads every row while the migration writes them
+    #[tokio::test(flavor = "multi_thread", worker_threads = 8)]
+    async fn overlapping_commands_wait_instead_of_locking() {
+        let location = temp_db("overlap");
+        let config = || VaultDbConfigDto {
+            location: location.clone(),
+            cloud: None,
+        };
+        vault_ensure_schema(config()).await.unwrap();
+        for i in 0..10 {
+            vault_add_secret(config(), format!("S{i}"), "production".into(), "a".into())
+                .await
+                .unwrap();
+        }
+
+        let mut tasks = Vec::new();
+        for i in 0..10 {
+            let (read, write) = (config(), config());
+            tasks.push(tokio::spawn(async move {
+                vault_list_secrets(read, None).await.map(|_| ())
+            }));
+            tasks.push(tokio::spawn(async move {
+                vault_update_secret(write, format!("S{i}"), "production".into(), "b".into()).await
+            }));
+        }
+        for task in tasks {
+            task.await.unwrap().unwrap();
+        }
+
+        let rows = vault_list_secrets(config(), Some("production".into()))
+            .await
+            .unwrap();
+        assert_eq!(rows.len(), 10);
+        assert!(rows.iter().all(|r| r.value == "b"));
     }
 }

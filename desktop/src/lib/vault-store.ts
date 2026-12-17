@@ -1,7 +1,10 @@
 import { invoke } from '@tauri-apps/api/core';
 import { vaultSyncUrl } from '@shared/lib/turso/utils';
 import type { VaultDBConfig } from '@shared/types/config';
-import type { SecretStore } from '@shared/lib/vault-secrets';
+import type {
+  SecretStore,
+  StoredSecret,
+} from '@shared/lib/vault-secrets';
 
 // Thin, dumb passthrough to the Rust vault_* commands
 // (desktop/src-tauri/src/vault_store.rs). Every value here is either
@@ -32,10 +35,15 @@ export async function ensureVaultSchema(
   await invoke('vault_ensure_schema', { config: toDto(vault) });
 }
 
-export async function listSecretNames(
+// one query; a call per row overlapped on the file and locked it
+export async function listSecrets(
   vault: VaultDBConfig,
-): Promise<Array<{ name: string; environment: string }>> {
-  return invoke('vault_list_secret_names', { config: toDto(vault) });
+  environment?: string,
+): Promise<StoredSecret[]> {
+  return invoke('vault_list_secrets', {
+    config: toDto(vault),
+    environment,
+  });
 }
 
 export async function getEncryptedSecret(
@@ -118,23 +126,7 @@ export async function attachCloudVault(
 export const createDesktopSecretStore = (
   vault: VaultDBConfig,
 ): SecretStore => ({
-  list: async (environment) => {
-    const names = (await listSecretNames(vault)).filter(
-      (row) => !environment || row.environment === environment,
-    );
-
-    return Promise.all(
-      names.map(async (row) => ({
-        ...row,
-        value:
-          (await getEncryptedSecret(
-            vault,
-            row.name,
-            row.environment,
-          )) ?? '',
-      })),
-    );
-  },
+  list: (environment) => listSecrets(vault, environment),
   get: (name, environment) =>
     getEncryptedSecret(vault, name, environment),
   insert: async (secrets) => {
