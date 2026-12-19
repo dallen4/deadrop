@@ -37,7 +37,11 @@ The script downloads the appropriate binary for your platform and places it in y
 
 ### What cryptographic standards are leveraged to secure the handoff?
 
-deadrop uses ECDH (Elliptic Curve Diffie-Hellman) for key exchange between dropper and grabber, AES-256-GCM for encrypting the payload, and SHA-256 for verifying transfer integrity. All operations run through the Web Crypto API in the browser, or Node.js's built-in `globalThis.crypto` in the CLI.
+deadrop uses a hybrid post-quantum key exchange (ML-KEM-1024 combined with ECDH P-384) between dropper and grabber, AES-256-GCM for encrypting the payload, and SHA-256 for verifying transfer integrity. The key exchange runs on `@noble/post-quantum`; everything else runs through the Web Crypto API.
+
+### Is deadrop safe against quantum computers?
+
+Yes for the handoff itself. The key exchange pairs ML-KEM (NIST's post-quantum standard) with classical ECDH, so recorded traffic can't be decrypted later by a quantum computer, and it stays secure even if ML-KEM were ever broken.
 
 ### Can deadrop see my secret?
 
@@ -45,11 +49,11 @@ No. Every cryptographic operation happens on the client. Encryption keys are nev
 
 ### Where are keys stored or persisted during and after a drop?
 
-Neither public nor private keys are ever persisted on disk. Key pairs live in memory only for the lifetime of the session and are destroyed when the drop completes or the page is closed. They are never sent to our servers. Only the public ECDH key portions are transmitted over the secure peer-to-peer WebRTC connection.
+Neither public nor private keys are ever persisted on disk. Key pairs live in memory only for the lifetime of the session and are destroyed when the drop completes or the page is closed. They are never sent to our servers. Only the dropper's public key and the grabber's KEM ciphertext are transmitted over the secure peer-to-peer WebRTC connection.
 
 ### What happens if someone intercepts the network traffic during a drop?
 
-The WebRTC connection between peers is encrypted at the transport layer (DTLS/SRTP). The payload inside is additionally encrypted end-to-end with AES-256-GCM using a key derived from the ECDH exchange. Even an attacker with access to both the signalling server and the network path would only see opaque session metadata and an encrypted blob.
+The WebRTC connection between peers is encrypted at the transport layer (DTLS/SRTP). The payload inside is additionally encrypted end-to-end with AES-256-GCM using a key derived from the post-quantum key exchange. Part of the key lives in the link's `#` fragment, which browsers never send to a server, so even an attacker with access to both the signalling server and the network path would only see opaque session metadata and an encrypted blob.
 
 ### Is the install script safe to run?
 
@@ -70,7 +74,7 @@ A drop session stays active for as long as the dropper's tab or process is open.
 
 ### Can I cancel a drop after starting it?
 
-Yes. Closing the dropper's tab (or terminating the CLI session) tears down the WebRTC connection. Once you've shared the drop ID though, anyone with that ID can still attempt to connect while the session is open. After the session ends, the drop ID becomes useless.
+Yes. Closing the dropper's tab (or terminating the CLI session) tears down the WebRTC connection. Once you've shared the link though, anyone with it can still connect while the session is open. After the session ends, the link becomes useless.
 
 ### How many people can I drop a secret to at once?
 

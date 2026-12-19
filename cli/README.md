@@ -39,8 +39,8 @@ deadrop drop [options] [input]
 
 ### grab
 
-Connect to an active drop session using the ID:
+Connect to an active drop session using the full link (quoted):
 
 ```bash
-deadrop grab <drop_id>
+deadrop grab '<link>'
 ```

@@ -17,6 +17,7 @@ const makeGrabber = (
     peerId,
     connection: {} as GrabberRecord['connection'],
     dropKey: null,
+    payloadHash: null,
     status,
     connectedAt: Date.now(),
     confirmedAt: null,

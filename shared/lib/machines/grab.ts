@@ -11,6 +11,7 @@ export const initGrabContext = (): GrabContext => ({
   peer: null,
   connection: null,
   keyPair: null,
+  linkSecret: null,
   grabKey: null,
   nonce: null,
 });
@@ -47,6 +48,9 @@ export const grabMachine = createMachine<
         HANDSHAKE: {
           target: GrabState.Waiting,
         },
+        FAILURE: {
+          target: GrabState.Error,
+        },
       },
     },
     [GrabState.Waiting]: {
@@ -54,6 +58,9 @@ export const grabMachine = createMachine<
         GRAB: {
           target: GrabState.Received,
           actions: [raise(GrabEventType.Verify)],
+        },
+        FAILURE: {
+          target: GrabState.Error,
         },
       } as TransitionsConfig<Record<string, never>, AnyGrabEvent>,
     },

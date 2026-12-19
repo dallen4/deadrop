@@ -60,6 +60,7 @@
   "dependencies": {
     "@clerk/clerk-js": "^6.3.3",
     "@libsql/client": "^0.17.2",
+    "@noble/post-quantum": "^0.7.1",
     "@upstash/redis": "^1.34.3",
     "@xstate/react": "^3.0.1",
     "cloudflare": "^7.1.0",

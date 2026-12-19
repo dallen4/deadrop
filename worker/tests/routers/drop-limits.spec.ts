@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PLAN_LIMITS } from '@shared/config/plans';
+import {
+  PROTOCOL_HEADER,
+  PROTOCOL_VERSION,
+} from '@shared/config/protocol';
 import { hono } from '../../src/lib/http/core';
 
 const createDrop = vi.fn();
@@ -39,7 +43,10 @@ const drop = async (userId?: string) => {
     '/',
     {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        [PROTOCOL_HEADER]: String(PROTOCOL_VERSION),
+      },
       body: JSON.stringify({ id: 'peer_1' }),
     },
     {},
