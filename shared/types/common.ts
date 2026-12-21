@@ -89,4 +89,6 @@ export type BaseHandlerInputs<Context, Event> = {
 
   // events
   onRetryExceeded?: (msgType: MessageType) => void;
+  // the worker refused this client's protocol version
+  onOutdated?: (message: string) => void;
 };

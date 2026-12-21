@@ -28,6 +28,8 @@ export interface UseDropDeps<FileType extends string | File = File> {
   };
   // Called when the connection retries are exhausted (platform surfaces a toast).
   onRetryExceeded?: () => void;
+  // the worker refused this version; platform surfaces the message
+  onOutdated?: (message: string) => void;
   // Optional extra sink for `info` logs beyond the internal ring buffer
   // (e.g. the vscode webview forwards them to the extension host).
   onLog?: (message: string) => void;
@@ -74,6 +76,7 @@ export const useDrop = <FileType extends string | File = File>(
           apiHeaders: deps.apiHeaders,
           initPeer: deps.initPeer,
           onRetryExceeded: deps.onRetryExceeded,
+          onOutdated: deps.onOutdated,
         }),
       [],
     );

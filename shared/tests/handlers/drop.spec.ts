@@ -444,3 +444,39 @@ describe('createDropHandlers (multidrop)', () => {
     expect(late.connection.close).toHaveBeenCalled();
   });
 });
+
+describe('createDropHandlers against an outdated-client floor', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("surfaces the worker's update message and never builds a peer", async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => fetchJson({ message: 'Update deadrop.' }, 426)),
+    );
+
+    const error = vi.fn();
+    const onOutdated = vi.fn();
+    const initPeer = vi.fn();
+
+    const handlers = createDropHandlers({
+      ctx: initDropContext(),
+      sendEvent: vi.fn(),
+      logger: { info: () => {}, error, debug: () => {} },
+      file: { encrypt: async () => '', hash: async () => '' },
+      cleanupSession: vi.fn(),
+      initPeer,
+      onOutdated,
+    });
+
+    await handlers.init();
+    await handlers.stagePayload('the secret', 'raw');
+    await handlers.startSession();
+
+    expect(onOutdated).toHaveBeenCalledWith('Update deadrop.');
+    expect(error).toHaveBeenCalledWith('Update deadrop.');
+    expect(initPeer).not.toHaveBeenCalled();
+  });
+});
