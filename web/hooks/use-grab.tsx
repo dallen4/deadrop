@@ -24,6 +24,20 @@ export const useGrab = () => {
 
   const [{ value: state }, send] = useMachine(grabMachine);
 
+  // read the key from the #fragment once, then drop it from the URL so
+  // it stays out of history, Sentry, and analytics
+  useEffect(() => {
+    const linkSecret = window.location.hash.slice(1);
+    if (!linkSecret) return;
+
+    contextRef.current.linkSecret = linkSecret;
+    window.history.replaceState(
+      window.history.state,
+      '',
+      window.location.pathname + window.location.search,
+    );
+  }, []);
+
   useEffect(() => {
     const onLeaveAttempt = () => {
       throw 'Cannot navigate away, peer active';
@@ -45,6 +59,16 @@ export const useGrab = () => {
   }, [state]);
 
   const pushLog = (message: string) => logsRef.current.push(message);
+
+  // stays up: the fix is updating, not retrying
+  const onOutdated = (message: string) => {
+    showNotification({
+      message,
+      color: 'red',
+      icon: <IconX />,
+      autoClose: false,
+    });
+  };
 
   const onRetryExceeded = () => {
     showNotification({
@@ -74,6 +98,7 @@ export const useGrab = () => {
         initPeer,
         cleanupSession,
         onRetryExceeded,
+        onOutdated,
       }),
     [],
   );

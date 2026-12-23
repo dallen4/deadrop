@@ -1,14 +1,16 @@
+import { ml_kem1024_p384 } from '@noble/post-quantum/hybrid.js';
 import {
   DERIVED_KEY_PARAMS,
   ENCRYPTION_ALGO,
   HASH_ALGO,
-  KEY_FMT,
-  KEY_PAIR_PARAMS,
+  SESSION_KEY_INFO,
 } from '../../config/crypto';
+import type { KemKeyPair } from '../../types/common';
 import { getSubtle } from '.';
 import { bufferFromString, getIVBuffer } from '../util';
 import {
   base64FromBuffer,
+  base64FromBytes,
   bufferFromBase64,
   decode,
   encode,
@@ -22,22 +24,73 @@ export const generateKey = () =>
     ['encrypt', 'decrypt'],
   ) as Promise<CryptoKey>;
 
-export const generateKeyPair = () =>
-  getSubtle().generateKey(KEY_PAIR_PARAMS, true, ['deriveKey']);
+// Hybrid ML-KEM-1024 + ECDH P-384 (MLKEM1024-P384). Swap for native
+// SubtleCrypto.encapsulateKey once runtimes ship it.
+export const generateKemKeyPair = (): KemKeyPair =>
+  ml_kem1024_p384.keygen();
 
-export const deriveKey = (
-  privateKey: CryptoKey,
-  publicKey: CryptoKey,
-  usages: Array<KeyUsage> = ['encrypt', 'decrypt'],
-) =>
-  getSubtle().deriveKey(
+export const exportPublicKey = ({ publicKey }: KemKeyPair) =>
+  base64FromBytes(publicKey);
+
+// binds the session key to the link secret and drop, so a relay that
+// swaps KEM keys still can't derive it
+export type SessionBinding = { dropId: string; linkSecret: string };
+
+const deriveSessionKey = async (
+  sharedSecret: Uint8Array,
+  { dropId, linkSecret }: SessionBinding,
+  usages: KeyUsage[],
+) => {
+  const ikm = await getSubtle().importKey(
+    'raw',
+    sharedSecret as BufferSource,
+    'HKDF',
+    false,
+    ['deriveKey'],
+  );
+
+  return getSubtle().deriveKey(
     {
-      name: KEY_PAIR_PARAMS.name,
-      public: publicKey,
+      name: 'HKDF',
+      hash: HASH_ALGO,
+      salt: encode(linkSecret),
+      info: encode(`${SESSION_KEY_INFO}:${dropId}`),
     },
-    privateKey,
+    ikm,
     DERIVED_KEY_PARAMS,
     false,
+    usages,
+  );
+};
+
+export const encapsulateKey = async (
+  publicKey: string,
+  binding: SessionBinding,
+  usages: KeyUsage[] = ['encrypt', 'decrypt'],
+) => {
+  const { cipherText, sharedSecret } = ml_kem1024_p384.encapsulate(
+    new Uint8Array(bufferFromBase64(publicKey)),
+  );
+
+  return {
+    cipherText: base64FromBytes(cipherText),
+    key: await deriveSessionKey(sharedSecret, binding, usages),
+  };
+};
+
+// async so a malformed ciphertext rejects like encapsulateKey does
+export const decapsulateKey = async (
+  cipherText: string,
+  { secretKey }: KemKeyPair,
+  binding: SessionBinding,
+  usages: KeyUsage[] = ['encrypt', 'decrypt'],
+) =>
+  deriveSessionKey(
+    ml_kem1024_p384.decapsulate(
+      new Uint8Array(bufferFromBase64(cipherText)),
+      secretKey,
+    ),
+    binding,
     usages,
   );
 
@@ -53,20 +106,8 @@ export const importKeyFromBase64 = (
     usages,
   );
 
-export const importKey = (input: string, usages: KeyUsage[]) =>
-  getSubtle().importKey(
-    KEY_FMT,
-    JSON.parse(input),
-    KEY_PAIR_PARAMS,
-    true,
-    usages,
-  );
-
 export const exportKeyToBase64 = (key: CryptoKey) =>
   getSubtle().exportKey('raw', key).then(base64FromBuffer);
-
-export const exportKey = (key: CryptoKey) =>
-  getSubtle().exportKey(KEY_FMT, key).then(JSON.stringify);
 
 export const encrypt = (
   key: CryptoKey,
@@ -129,3 +170,7 @@ export const hash = async (buffer: BufferSource) => {
 };
 
 export const hashRaw = (input: string) => hash(encode(input));
+
+// verify hashes ciphertext so the wire never carries a plaintext digest
+export const hashCipherText = (data: string) =>
+  hash(bufferFromString(data));

@@ -9,6 +9,7 @@ import {
 import { IconDownload } from '@tabler/icons-react';
 import { useRouter } from 'next/router';
 import { GRAB_PATH } from '@shared/config/paths';
+import { parseGrabInput } from '@shared/lib/util';
 import classes from './GrabSection.module.css';
 import { useMobile } from 'hooks/use-mobile';
 
@@ -21,15 +22,12 @@ export function GrabSection() {
     const inputVal = inputRef.current?.value;
     if (!inputVal) return;
 
-    const isUrl = inputVal.includes(
-      window.location.protocol + window.location.host,
+    const { id, linkSecret } = parseGrabInput(inputVal);
+    const params = new URLSearchParams({ drop: id }).toString();
+
+    router.push(
+      `${GRAB_PATH}?${params}${linkSecret ? `#${linkSecret}` : ''}`,
     );
-
-    const params = isUrl
-      ? inputVal.split('?')[1]
-      : new URLSearchParams({ drop: inputVal }).toString();
-
-    router.push(`${GRAB_PATH}?${params}`);
   };
 
   return (
@@ -49,7 +47,7 @@ export function GrabSection() {
           <div>
             <Text className={classes.heading}>Grab a Secret</Text>
             <Text size="sm" c="dimmed" mt={4}>
-              Got a drop ID or link? Drop it in and we'll get you your
+              Got a drop link? Drop it in and we'll get you your
               secret.
             </Text>
           </div>

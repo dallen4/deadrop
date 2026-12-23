@@ -1,8 +1,9 @@
 // The drop id (`/grab?drop=<id>`, or `?id=` on the worker's /drop route)
-// is the only capability needed to grab a live drop, so it never goes to
-// Sentry or analytics as-is.
+// and the link's #fragment key never go to Sentry or analytics as-is.
 const DROP_PARAM = /([?&]drop=)[^&#]*/g;
 const API_DROP_ID = /(\/drop\?(?:[^#]*&)?id=)[^&#]*/g;
+// the grab link's #fragment carries half the session key
+const FRAGMENT = /#[^\s"']+/g;
 
 /**
  * @template {string | undefined} T
@@ -14,6 +15,7 @@ export const scrubDropId = (value) =>
     ? value
         .replace(DROP_PARAM, '$1[redacted]')
         .replace(API_DROP_ID, '$1[redacted]')
+        .replace(FRAGMENT, '#[redacted]')
     : value;
 
 /** @param {any} event */

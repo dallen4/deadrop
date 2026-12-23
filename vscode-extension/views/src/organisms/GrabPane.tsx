@@ -16,6 +16,7 @@ import {
 import { postMessage, onMessage } from '../vscode';
 import { initPeerFromConfig } from '../lib/peer';
 import { cleanupSession } from '../lib/session';
+import { parseGrabInput } from '@shared/lib/util';
 
 type Props = { config: ExtensionConfig };
 
@@ -56,7 +57,7 @@ export default function GrabPane({ config }: Props) {
     return onMessage((msg) => {
       if (msg.type === WebviewMessageType.StartGrab) {
         setDropId(msg.dropId);
-        contextRef.current.id = msg.dropId;
+        Object.assign(contextRef.current, parseGrabInput(msg.dropId));
         init();
       }
     });
@@ -73,7 +74,7 @@ export default function GrabPane({ config }: Props) {
 
   const handleGrab = async () => {
     setStarting(true);
-    contextRef.current.id = dropId;
+    Object.assign(contextRef.current, parseGrabInput(dropId));
     try {
       await init();
     } catch (e) {
@@ -105,7 +106,7 @@ export default function GrabPane({ config }: Props) {
             className="id-input"
             value={dropId}
             onChange={(e) => setDropId(e.target.value)}
-            placeholder="Drop ID"
+            placeholder="Drop link or code"
           />
           <button
             className="action-btn"

@@ -32,6 +32,13 @@ export const DropProvider = ({
         icon: <IconX />,
         autoClose: 4500,
       }),
+    onOutdated: (message) =>
+      showNotification({
+        message,
+        color: 'red',
+        icon: <IconX />,
+        autoClose: false,
+      }),
   });
 
   return (

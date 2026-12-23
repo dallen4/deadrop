@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createClient } from '../../client';
+import {
+  PROTOCOL_HEADER,
+  PROTOCOL_VERSION,
+} from '../../config/protocol';
 
 const captureRequest = async (
   options: Parameters<typeof createClient>[1],
@@ -45,6 +49,15 @@ describe('createClient', () => {
     expect(headers.get('Content-Type')).toBe('application/json');
     expect(headers.get('Authorization')).toBe('Bearer t');
     expect(headers.get('X-Own')).toBe('1');
+  });
+
+  it('tags every request with the protocol version', async () => {
+    const { headers } = await captureRequest({
+      headers: { Authorization: 'Bearer t' },
+    });
+
+    expect(headers.get(PROTOCOL_HEADER)).toBe(String(PROTOCOL_VERSION));
+    expect(headers.get('Authorization')).toBe('Bearer t');
   });
 
   it('still sends credentials', async () => {
