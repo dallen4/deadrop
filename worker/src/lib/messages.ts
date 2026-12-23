@@ -1,6 +1,7 @@
+import { OUTDATED_MESSAGE } from '@shared/config/protocol';
+
 export const OutdatedClient = {
-  message:
-    'This version of deadrop is out of date. Update it on both ends to drop or grab.',
+  message: OUTDATED_MESSAGE,
 };
 
 export const SessionNotFound = {

@@ -12,7 +12,11 @@ import {
   hashCipherText,
   hashRaw,
 } from '../lib/crypto/operations';
-import { PROTOCOL_VERSION } from '../config/protocol';
+import {
+  OUTDATED_STATUS,
+  outdatedMessage,
+  PROTOCOL_VERSION,
+} from '../config/protocol';
 import {
   DropHandlerInputs,
   GrabberConnectedEvent,
@@ -44,6 +48,7 @@ export const createDropHandlers = <
   logger,
   file,
   onRetryExceeded,
+  onOutdated,
   cleanupSession,
   apiUri = '',
   apiHeaders,
@@ -429,6 +434,16 @@ export const createDropHandlers = <
           : {}),
       },
     });
+
+    if (resp.status === OUTDATED_STATUS) {
+      const message = await outdatedMessage(resp);
+      logger.error(message);
+      onOutdated?.(message);
+
+      cleanup();
+
+      return;
+    }
 
     if (!resp.ok) {
       logger.error(

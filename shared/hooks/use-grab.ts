@@ -23,6 +23,8 @@ export interface UseGrabDeps<FileType extends string | File = File> {
     hash: HashFile<FileType>;
   };
   onRetryExceeded?: () => void;
+  // the worker refused this version; platform surfaces the message
+  onOutdated?: (message: string) => void;
   onLog?: (message: string) => void;
   logger?: Partial<{
     error: (message: string) => void;
@@ -64,6 +66,7 @@ export const useGrab = <FileType extends string | File = File>(
         initPeer: deps.initPeer,
         cleanupSession,
         onRetryExceeded: deps.onRetryExceeded,
+        onOutdated: deps.onOutdated,
       }),
     [],
   );

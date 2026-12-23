@@ -12,7 +12,7 @@ import {
   exportPublicKey,
   generateKemKeyPair,
 } from 'lib/crypto/operations';
-import { PROTOCOL_VERSION } from 'config/protocol';
+import { OUTDATED_MESSAGE, PROTOCOL_VERSION } from 'config/protocol';
 import { base64FromBytes, bufferFromBase64 } from 'lib/data';
 import { generateIV } from 'lib/util';
 import { GrabEventType, MessageType } from 'lib/constants';
@@ -138,5 +138,43 @@ describe('createGrabHandlers handshake', () => {
       type: GrabEventType.Failure,
     });
     expect(cleanupSession).toHaveBeenCalled();
+  });
+});
+
+describe('createGrabHandlers against an outdated-client floor', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('falls back to the shared message when the body is unreadable', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('nope', { status: 426 })),
+    );
+
+    const ctx = initGrabContext();
+    ctx.id = 'drop-id';
+    ctx.linkSecret = 'link-secret';
+
+    const onOutdated = vi.fn();
+    const cleanupSession = vi.fn();
+    const initPeer = vi.fn();
+
+    const { init } = createGrabHandlers({
+      ctx,
+      sendEvent: vi.fn(),
+      logger: { info: () => {}, error: () => {}, debug: () => {} },
+      file: { decrypt: async () => '', hash: async () => '' },
+      initPeer,
+      cleanupSession,
+      onOutdated,
+    });
+
+    await init();
+
+    expect(onOutdated).toHaveBeenCalledWith(OUTDATED_MESSAGE);
+    expect(cleanupSession).toHaveBeenCalled();
+    expect(initPeer).not.toHaveBeenCalled();
   });
 });

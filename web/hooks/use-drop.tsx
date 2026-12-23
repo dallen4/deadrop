@@ -47,6 +47,16 @@ export const useDrop = () => {
     };
   }, [state]);
 
+  // stays up: the fix is updating, not retrying
+  const onOutdated = (message: string) => {
+    showNotification({
+      message,
+      color: 'red',
+      icon: <IconX />,
+      autoClose: false,
+    });
+  };
+
   const onRetryExceeded = () => {
     showNotification({
       message: 'Connection may be unstable, please try again',
@@ -80,6 +90,7 @@ export const useDrop = () => {
         apiHeaders,
         initPeer,
         onRetryExceeded,
+        onOutdated,
       }),
     [],
   );

@@ -20,7 +20,11 @@ import {
   encapsulateKey,
   hashCipherText,
 } from '../lib/crypto/operations';
-import { PROTOCOL_VERSION } from '../config/protocol';
+import {
+  OUTDATED_STATUS,
+  outdatedMessage,
+  PROTOCOL_VERSION,
+} from '../config/protocol';
 import { DropDetails } from '../types/common';
 import { IceServerCredentials } from '../types/peer';
 import { withMessageLock } from '../lib/messages';
@@ -38,6 +42,7 @@ export const createGrabHandlers = <
   apiUri = '',
   apiHeaders,
   onRetryExceeded,
+  onOutdated,
 }: GrabHandlerInputs<FileType>) => {
   const client = createClient(apiUri, { headers: apiHeaders });
   const timers = new Map<MessageType, NodeJS.Timeout>();
@@ -217,6 +222,14 @@ export const createGrabHandlers = <
 
     try {
       const resp = await client.drop.$get({ query: { id: ctx.id! } });
+
+      if (resp.status === OUTDATED_STATUS) {
+        const message = await outdatedMessage(resp);
+        logger.error(message);
+        onOutdated?.(message);
+
+        return cleanupSession(ctx);
+      }
 
       if (resp.status === 404) {
         logger.error(
