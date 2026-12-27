@@ -19,6 +19,7 @@ import {
   testTokenKey,
 } from '@shared/tests/http';
 import { generateTurnCredentials } from '../lib/http/turn';
+import { requireProtocol } from '../lib/middleware';
 import { Context } from 'hono';
 import { HonoCtx } from '../lib/http/core';
 
@@ -47,6 +48,7 @@ const createDropSchema = z.object({
 const dropRouter = hono()
   .post(
     AppRouteParts.Root,
+    requireProtocol(),
     zValidator('json', createDropSchema),
     async (c) => {
       const ipAddress = c.get('ipAddress');
@@ -140,6 +142,7 @@ const dropRouter = hono()
   )
   .get(
     AppRouteParts.Root,
+    requireProtocol(),
     zValidator('query', dropIdSchema),
     async (c) => {
       const { id: dropId } = c.req.valid('query');

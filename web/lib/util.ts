@@ -26,10 +26,10 @@ export const generateColorSet = (amount = 2) => {
     return colors;
 };
 
-export const generateGrabUrl = (id: string) => {
+export const generateGrabUrl = (id: string, linkSecret: string) => {
     const url = window.location.protocol + window.location.host;
 
-    return baseGenerateGrabUrl(url, id);
+    return baseGenerateGrabUrl(url, id, linkSecret);
 };
 
 export const getBrowserInfo = () => new UAParser().getResult();

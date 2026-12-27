@@ -9,6 +9,7 @@ import { cleanupSession } from '../lib/session';
 import type { GrabContext } from '../types/grab';
 import type { DecryptFile, HashFile } from '../types/common';
 import type { ApiHeadersSource } from './use-drop';
+import { parseGrabInput } from '../lib/util';
 
 export interface UseGrabDeps<FileType extends string | File = File> {
   apiUri: string;
@@ -22,6 +23,8 @@ export interface UseGrabDeps<FileType extends string | File = File> {
     hash: HashFile<FileType>;
   };
   onRetryExceeded?: () => void;
+  // the worker refused this version; platform surfaces the message
+  onOutdated?: (message: string) => void;
   onLog?: (message: string) => void;
   logger?: Partial<{
     error: (message: string) => void;
@@ -63,6 +66,7 @@ export const useGrab = <FileType extends string | File = File>(
         initPeer: deps.initPeer,
         cleanupSession,
         onRetryExceeded: deps.onRetryExceeded,
+        onOutdated: deps.onOutdated,
       }),
     [],
   );
@@ -73,8 +77,9 @@ export const useGrab = <FileType extends string | File = File>(
 
   const getSecret = () => contextRef.current.message;
 
-  const init = async (dropId: string) => {
-    contextRef.current.id = dropId;
+  // takes a full grab link or an `<id>#<secret>` drop code
+  const init = async (grabInput: string) => {
+    Object.assign(contextRef.current, parseGrabInput(grabInput));
 
     await baseInit();
   };

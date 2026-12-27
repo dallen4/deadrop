@@ -59,10 +59,10 @@ Share a secret in one terminal:
 deadrop drop "my-database-password"
 ```
 
-Grab it in another (using the drop ID printed by the dropper):
+Grab it in another by pasting the command the dropper printed:
 
 ```
-deadrop grab <drop_id>
+deadrop grab '<id>#<secret>'
 ```
 
 That's it. The two sessions complete a peer-to-peer handoff, the secret prints in the grabber's terminal, and both sessions exit.
@@ -147,16 +147,16 @@ echo "$DATABASE_URL" | deadrop drop
 
 ### `grab`
 
-Connect to an active drop session using its ID.
+Connect to an active drop session using its link. The `#` part of the link feeds into the encryption key, so a bare drop ID won't work. A drop code (`<id>#<secret>`), which `deadrop drop` and VS Code both print, works too.
 
 ```
-deadrop grab <drop_id>
+deadrop grab '<link>'
 ```
 
 The grabbed secret is printed to stdout, so you can pipe or redirect:
 
 ```
-deadrop grab abc123 > .env.local
+deadrop grab '<link>' > .env.local
 ```
 
 If the drop turns out to be a shared vault (see [`vault drop`](#vault) below), the CLI offers to add it to your config instead of printing it. It writes to the project-scoped `.deadroprc` if there is one, otherwise your global config, and asks which you want when neither exists.
@@ -409,7 +409,7 @@ eval "$(deadrop vault export work)"
 **Inline secrets in scripts without persisting them.** Grab a secret straight into an env var for the next command:
 
 ```
-DB_URL=$(deadrop grab <drop_id>) ./deploy.sh
+DB_URL=$(deadrop grab '<link>') ./deploy.sh
 ```
 
 **Run CI/CD steps with vault secrets, no file on disk.** `inject` replaces the export-to-`.env`-then-source pattern. In CI, drive it entirely from environment variables, no config file or interactive login required:

@@ -1,3 +1,9 @@
+import { OUTDATED_MESSAGE } from '@shared/config/protocol';
+
+export const OutdatedClient = {
+  message: OUTDATED_MESSAGE,
+};
+
 export const SessionNotFound = {
   error: 'Session not found',
 };

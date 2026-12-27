@@ -20,4 +20,7 @@ interface Env {
   // TURN server credentials
   TURN_KEY_ID: string;
   TURN_KEY_API_TOKEN: string;
+
+  // oldest drop protocol /drop accepts; unset means no gate
+  MIN_PROTOCOL_VERSION?: string;
 }

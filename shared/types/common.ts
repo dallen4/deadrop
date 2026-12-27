@@ -4,11 +4,17 @@ import { DropMessageMeta } from './messages';
 import { MessageType } from '../lib/constants';
 import { IceServerCredentials } from './peer';
 
+export type KemKeyPair = {
+  publicKey: Uint8Array;
+  secretKey: Uint8Array;
+};
+
 export type BaseContext = {
   id: string | null;
   peer: Peer | null;
   connection: DataConnection | null;
-  keyPair: CryptoKeyPair | null;
+  keyPair: KemKeyPair | null;
+  linkSecret: string | null;
   nonce: string | null;
   mode: PayloadMode;
   message: string | File | null;
@@ -83,4 +89,6 @@ export type BaseHandlerInputs<Context, Event> = {
 
   // events
   onRetryExceeded?: (msgType: MessageType) => void;
+  // the worker refused this client's protocol version
+  onOutdated?: (message: string) => void;
 };

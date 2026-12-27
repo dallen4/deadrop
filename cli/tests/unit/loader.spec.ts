@@ -9,6 +9,7 @@ const makeGrabber = (
   peerId: 'abcdef1234567890',
   connection: {} as GrabberRecord['connection'],
   dropKey: null,
+  payloadHash: null,
   status: GrabberStatus.Connected,
   connectedAt: Date.now() - 1000,
   confirmedAt: null,

@@ -1,5 +1,6 @@
 import { ClientRequestOptions, hc } from 'hono/client';
 import { DeadropWorkerApi } from '@api/client';
+import { PROTOCOL_HEADER, PROTOCOL_VERSION } from './config/protocol';
 
 // hono spreads `init` over the headers it builds, so `init.headers` would
 // drop `Content-Type: application/json` and the worker would validate an
@@ -18,6 +19,17 @@ const liftInitHeaders = (
     : { ...lifted, ...own };
 };
 
+// every request carries the wire version so the worker can turn away
+// stale clients up front instead of letting a handshake stall
+const withProtocol =
+  (
+    headers: ClientRequestOptions['headers'],
+  ): ClientRequestOptions['headers'] =>
+  async () => ({
+    [PROTOCOL_HEADER]: String(PROTOCOL_VERSION),
+    ...(typeof headers === 'function' ? await headers() : headers),
+  });
+
 export const createClient = (
   url: string,
   options?: ClientRequestOptions,
@@ -26,7 +38,7 @@ export const createClient = (
 
   return hc<DeadropWorkerApi>(url, {
     ...options,
-    headers: liftInitHeaders(options),
+    headers: withProtocol(liftInitHeaders(options)),
     init: {
       credentials: 'include',
       ...init,

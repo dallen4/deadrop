@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useLocation, useSearchParams } from 'react-router-dom';
 import {
   Button,
   Group,
@@ -17,21 +17,9 @@ import { useVault } from '../hooks/use-vault';
 import { downloadFile } from '../lib/files';
 import { usePeerSessionGuard } from '../lib/session-guard';
 
-// Accepts either a raw drop id or a full grab link (…/grab?drop=<id>).
-const extractDropId = (input: string): string => {
-  const trimmed = input.trim();
-
-  try {
-    const url = new URL(trimmed);
-    return url.searchParams.get('drop') ?? trimmed;
-  } catch {
-    return trimmed;
-  }
-};
-
 type Collision = { name: string; shared: SharedVault };
 
-const GrabInner = ({ dropId }: { dropId: string }) => {
+const GrabInner = ({ grabInput }: { grabInput: string }) => {
   const grab = useGrabContext();
   const vault = useVault();
   const [collision, setCollision] = useState<Collision | null>(null);
@@ -84,7 +72,7 @@ const GrabInner = ({ dropId }: { dropId: string }) => {
     <>
       <GrabFlow
         grab={grab}
-        dropId={dropId}
+        grabInput={grabInput}
         onDownloadFile={downloadFile}
         onSaveVault={saveVault}
       />
@@ -123,24 +111,26 @@ const GrabInner = ({ dropId }: { dropId: string }) => {
 
 export const GrabPage = () => {
   const [params] = useSearchParams();
-  const initial = params.get('drop') ?? '';
+  const { hash } = useLocation();
+  const initialId = params.get('drop');
+  const initial = initialId ? `${initialId}${hash}` : '';
 
   const [input, setInput] = useState(initial);
-  const [dropId, setDropId] = useState(initial);
+  const [grabInput, setGrabInput] = useState(initial);
 
-  if (!dropId) {
+  if (!grabInput) {
     return (
       <MainWrapper>
         <Stack gap={'sm'} maw={420} mx={'auto'} w={'100%'}>
-          <Text>Paste a drop link or id to grab a secret.</Text>
+          <Text>Paste the full drop link to grab a secret.</Text>
           <TextInput
             value={input}
             onChange={(e) => setInput(e.currentTarget.value)}
-            placeholder={'drop link or id'}
+            placeholder={'drop link'}
           />
           <Button
             disabled={!input.trim()}
-            onClick={() => setDropId(extractDropId(input))}
+            onClick={() => setGrabInput(input.trim())}
           >
             Continue
           </Button>
@@ -152,7 +142,7 @@ export const GrabPage = () => {
   return (
     <MainWrapper>
       <GrabProvider>
-        <GrabInner dropId={dropId} />
+        <GrabInner grabInput={grabInput} />
       </GrabProvider>
     </MainWrapper>
   );

@@ -21,6 +21,7 @@ export const initDropContext = (): DropContext => ({
   peer: null,
   connection: null,
   keyPair: null,
+  linkSecret: null,
   nonce: null,
   grabbers: new Map(),
   maxGrabbers: 1, // default = today's single-grabber behavior
@@ -94,6 +95,7 @@ const addGrabber = assign<DropContext, AnyDropEvent>((ctx, event) => {
     peerId: evt.grabberId,
     connection: evt.connection,
     dropKey: null,
+    payloadHash: null,
     status: GrabberStatus.Connected,
     connectedAt: Date.now(),
     confirmedAt: null,

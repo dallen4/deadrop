@@ -15,7 +15,7 @@ shared/
 ├── handlers/           # createDropHandlers()/createGrabHandlers() — see Handler Factories below
 ├── lib/
 │   ├── machines/       # dropMachine/grabMachine (XState v4) — see XState Machines below
-│   ├── crypto/         # getCrypto()/getSubtle() + ECDH/AES-256-GCM/SHA-256 ops — see Crypto below
+│   ├── crypto/         # getCrypto()/getSubtle() + hybrid KEM/AES-256-GCM/SHA-256 ops — see Crypto below
 │   ├── turso/          # Turso vault provisioning/lifecycle — own CLAUDE.md, read it before touching
 │   └── ...             # messages, secrets, vault, vault-share, redis, peer, data, fetch, constants, util
 ├── db/                 # Drizzle schema shared between cli (libsql) and worker (vault provisioning)
@@ -60,14 +60,14 @@ import { DropState, DropEventType } from '@shared/lib/constants'
 
 ## Crypto Layer
 
-All crypto uses Web Crypto API (same code in browser and Node.js):
-- **ECDH** — key exchange between dropper and grabber
+Same code in browser and Node.js:
+- **MLKEM1024-P384** — hybrid post-quantum KEM (ML-KEM-1024 + ECDH P-384) via `@noble/post-quantum`. The dropper sends its public key, the grabber replies with the ciphertext, and the 256-bit shared secret is imported as the AES-GCM key. `HandshakeMessage.version` must equal `PROTOCOL_VERSION` (`config/protocol.ts`, also sent as the `X-Deadrop-Protocol` header and enforced by the worker on `/drop`); older peers are refused, never downgraded. The session key is HKDF over the KEM secret, salted with the link secret (`ctx.linkSecret`, carried only in the grab link's `#fragment` or an `<id>#<secret>` drop code; see `parseGrabInput` in `lib/util.ts`) so a relay that swaps KEM keys can't derive it. Verify hashes the ciphertext, never the plaintext
 - **AES-256-GCM** — symmetric encryption of the secret payload
 - **SHA-256** — integrity hash to verify transfer
 
 `getCrypto()` abstracts `window.crypto` vs `globalThis.crypto` so code runs in both environments. In CLI, Node.js v24's built-in `globalThis.crypto` is used (no polyfill needed).
 
-Do not use third-party crypto libraries — always go through `shared/lib/crypto/`.
+Do not use third-party crypto libraries beyond the noble KEM — always go through `shared/lib/crypto/`. `encapsulateKey`/`decapsulateKey` mirror the WICG WebCrypto Modern Algorithms API so they can switch to native `SubtleCrypto` once runtimes ship `MLKEM1024-P384`, with no wire change.
 
 ## XState Machines
 

@@ -7,7 +7,7 @@ export function registerGrabCommand(
 ): vscode.Disposable {
   return vscode.commands.registerCommand('deadrop.grab', async () => {
     const dropId = await vscode.window.showInputBox({
-      prompt: 'Enter drop ID',
+      prompt: 'Enter drop link or code',
       placeHolder: 'e.g. abc-def-ghi',
     });
     if (dropId) {

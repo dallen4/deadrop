@@ -5,13 +5,18 @@ import {
   MessageType,
 } from '../lib/constants';
 import {
-  deriveKey,
+  decapsulateKey,
   encryptRaw,
-  exportKey,
-  generateKeyPair,
+  exportPublicKey,
+  generateKemKeyPair,
+  hashCipherText,
   hashRaw,
-  importKey,
 } from '../lib/crypto/operations';
+import {
+  OUTDATED_STATUS,
+  outdatedMessage,
+  PROTOCOL_VERSION,
+} from '../config/protocol';
 import {
   DropHandlerInputs,
   GrabberConnectedEvent,
@@ -33,7 +38,7 @@ import {
 import { DataConnection } from 'peerjs';
 import { withGrabberMessageLock } from '../lib/messages';
 import { createClient } from '../client';
-import { generateId } from '../lib/util';
+import { generateId, generateLinkSecret } from '../lib/util';
 
 export const createDropHandlers = <
   FileType extends string | File = string,
@@ -43,6 +48,7 @@ export const createDropHandlers = <
   logger,
   file,
   onRetryExceeded,
+  onOutdated,
   cleanupSession,
   apiUri = '',
   apiHeaders,
@@ -154,11 +160,10 @@ export const createDropHandlers = <
       `Beginning key exchange with grabber ${grabberId}...`,
     );
 
-    const pubKeyAsString = await exportKey(keyPair!.publicKey);
-
     const message: HandshakeMessage = {
       type: MessageType.Handshake,
-      input: pubKeyAsString,
+      version: PROTOCOL_VERSION,
+      input: exportPublicKey(keyPair!),
     };
 
     sendMessage(grabberId, message);
@@ -231,17 +236,41 @@ export const createDropHandlers = <
     }
 
     if (msg.type === MessageType.Handshake) {
-      const { input } = msg as HandshakeMessage;
+      const { input, version } = msg as HandshakeMessage;
 
       logger.info(
         `Handshake received from ${grabberId}, deriving drop key...`,
       );
 
-      const pubKey = await importKey(input, []);
-      const dropKey = await deriveKey(
-        ctx.keyPair!.privateKey,
-        pubKey,
-      );
+      const failGrabber = (reason: string) => {
+        logger.error(`Grabber ${grabberId} ${reason}`);
+
+        grabber.status = GrabberStatus.Failed;
+
+        const failed: GrabberFailedEvent = {
+          type: DropEventType.GrabberFailed,
+          grabberId,
+        };
+
+        sendEvent(failed);
+      };
+
+      if (version !== PROTOCOL_VERSION)
+        return failGrabber(
+          'is on an older deadrop. Both sides need to update.',
+        );
+
+      let dropKey: CryptoKey;
+
+      try {
+        dropKey = await decapsulateKey(input, ctx.keyPair!, {
+          dropId: ctx.id!,
+          linkSecret: ctx.linkSecret!,
+        });
+      } catch {
+        // a wrong-size ciphertext is a downgrade or a broken peer
+        return failGrabber('sent an invalid key exchange.');
+      }
 
       grabber.dropKey = dropKey;
 
@@ -260,6 +289,8 @@ export const createDropHandlers = <
             ctx.nonce!,
             ctx.message! as string,
           );
+
+      grabber.payloadHash = await hashCipherText(payload);
 
       logger.info(`Payload encrypted for ${grabberId}, dropping...`);
 
@@ -291,7 +322,8 @@ export const createDropHandlers = <
 
       const { integrity } = msg as VerifyMessage;
 
-      const verified = integrity === ctx.integrity!;
+      const verified =
+        !!grabber.payloadHash && integrity === grabber.payloadHash;
 
       const message: ConfirmIntegrityMessage = {
         type: MessageType.ConfirmVerification,
@@ -357,6 +389,7 @@ export const createDropHandlers = <
       peerId: grabberId,
       connection: newConnection,
       dropKey: null,
+      payloadHash: null,
       status: GrabberStatus.Connected,
       connectedAt: Date.now(),
       confirmedAt: null,
@@ -386,7 +419,8 @@ export const createDropHandlers = <
   };
 
   const init = async () => {
-    ctx.keyPair = await generateKeyPair();
+    ctx.keyPair = generateKemKeyPair();
+    ctx.linkSecret = generateLinkSecret();
 
     // minted here rather than by the peer: creating the drop record is
     // what returns the TURN credentials the peer needs to come up
@@ -400,6 +434,16 @@ export const createDropHandlers = <
           : {}),
       },
     });
+
+    if (resp.status === OUTDATED_STATUS) {
+      const message = await outdatedMessage(resp);
+      logger.error(message);
+      onOutdated?.(message);
+
+      cleanup();
+
+      return;
+    }
 
     if (!resp.ok) {
       logger.error(

@@ -30,8 +30,8 @@ export type DropFlowProps = {
   // Whether the experimental multidrop controls are shown. Injected by the
   // platform (web: Clerk claims / test-flag cookie; desktop: plan claims).
   experimental?: boolean;
-  // Builds the public grab URL for a drop id (platform origin).
-  generateGrabUrl: (id: string) => string;
+  // Builds the public grab URL for a drop (platform origin).
+  generateGrabUrl: (id: string, linkSecret: string) => string;
   // Optional captcha slot forwarded to SecretInputCard.
   renderCaptcha?: SecretInputCardProps['renderCaptcha'];
   // Payload composed elsewhere; the input step summarises it instead.
@@ -56,6 +56,7 @@ export const DropFlow = ({
     status,
     init,
     getDropId,
+    getLinkSecret,
     stopAccepting,
     setMaxGrabbers,
     getLogs,
@@ -65,7 +66,11 @@ export const DropFlow = ({
   } = drop;
 
   const dropId = getDropId();
-  const dropLink = dropId ? generateGrabUrl(dropId) : undefined;
+  const linkSecret = getLinkSecret();
+  const dropLink =
+    dropId && linkSecret
+      ? generateGrabUrl(dropId, linkSecret)
+      : undefined;
 
   const onCapChange = (value: number | string) => {
     const next = value === '' ? '' : Number(value);

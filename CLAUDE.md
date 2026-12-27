@@ -55,7 +55,7 @@ pnpm analyze:unused     # Find unused TS exports (ts-prune)
 1. **Dropper** creates a PeerJS peer → Cloudflare Durable Object (`PeerServerDO`) handles signaling
 2. Drop ID + peer ID + nonce + maxGrabbers stored in Upstash Redis via the Worker API
 3. **Grabber** fetches drop metadata → WebRTC P2P connection established directly between peers
-4. ECDH key exchange + AES-256-GCM encryption over WebRTC DataChannel; SHA-256 hash verifies transfer integrity
+4. Hybrid post-quantum key exchange (ML-KEM-1024 + ECDH P-384), bound to a link secret that only travels in the grab link's `#fragment`, + AES-256-GCM encryption over WebRTC DataChannel; SHA-256 hash verifies transfer integrity
 
 Both `web` and `cli` send a Clerk bearer token on every Worker API call when the caller is signed in (see `web/hooks/use-api-headers.tsx` and `cli/lib/auth/clerk.ts`'s `getSessionToken`) — the Worker lives cross-origin from `web`, so session cookies never transmit and the CLI has no cookie jar at all. Drop and grab both work anonymously; identity is attached opportunistically when present.
 
@@ -69,7 +69,7 @@ Both `web` and `cli` send a Clerk bearer token on every Worker API call when the
 - `@shared/*` → `../shared/*` (in `web` and `cli` tsconfigs)
 - `@config/*` → `config/*` (web only)
 
-**Crypto layer** (`shared/lib/crypto/`): Thin wrappers around Web Crypto API. ECDH for key exchange, AES-256-GCM for encryption, SHA-256 for integrity hashing. The same crypto code runs in browsers (web) and Node.js (cli via `@roamhq/wrtc` for WebRTC).
+**Crypto layer** (`shared/lib/crypto/`): Thin wrappers around Web Crypto API, plus `@noble/post-quantum` for the hybrid KEM (`MLKEM1024-P384`) key exchange, AES-256-GCM for encryption, SHA-256 for integrity hashing. The same crypto code runs in browsers (web) and Node.js (cli via `@roamhq/wrtc` for WebRTC).
 
 **Shared handler factories** (`shared/handlers/drop.ts`, `shared/handlers/grab.ts`): `createDropHandlers`/`createGrabHandlers` build a Hono client from `apiUri`/`apiHeaders` and own all drop/grab session orchestration. `web/hooks/use-drop.tsx`/`use-grab.tsx` and `cli/actions/drop.ts`/`grab.ts` are thin platform adapters around these — never duplicate orchestration logic in either platform.
 
@@ -106,7 +106,7 @@ Hono routes:
 | Desktop | Tauri v2 (Rust shell), React 19 / Vite 7 webview |
 | Auth | Clerk |
 | P2P | PeerJS + WebRTC (browser: native, Node.js: `@roamhq/wrtc`) |
-| Crypto | Web Crypto API (ECDH, AES-256-GCM, SHA-256) |
+| Crypto | Web Crypto API (AES-256-GCM, SHA-256), `@noble/post-quantum` (MLKEM1024-P384 hybrid KEM) |
 | Backend | Cloudflare Workers, Hono, Upstash Redis, Durable Objects, Turso (vaults) |
 | Billing | Clerk Billing + Stripe (`web/pages/api/stripe`, `web/pages/api/webhooks`) |
 | CLI DB | Drizzle ORM + SQLite (libsql) |
@@ -141,7 +141,7 @@ Prettier config (`.prettierrc`): 70-char print width, 2-space indent, single quo
 
 - No secrets, keys, or plaintext ever leave the client
 - Server-side only stores: drop ID, peer ID, session nonce (all opaque identifiers)
-- All crypto operations use Web Crypto API (ECDH key exchange, AES-256-GCM encryption, SHA-256 hashing)
+- Key exchange is a hybrid post-quantum KEM (MLKEM1024-P384); AES-256-GCM encryption and SHA-256 hashing use Web Crypto API
 - CSP nonce enforced in `web/` (next-safe + `next.config.mjs`)
 
 ## Workspace-Specific Guidance
