@@ -17,7 +17,7 @@ grabs it, and we assert the round-tripped value.
   resolves with the secret scraped from the grabber's `Secret: <value>` line.
   Each spawned process is registered with `onTestFinished` and killed when the
   test ends.
-- **Token bypass:** like web, `global-setup` seeds a one-hour token into Redis.
+- **Token bypass:** like web, `global-setup` seeds a one-hour token into Cloudflare KV.
   The dropper sends it as `Cookie: test-tkn=<token>` (a cookie is just a
   request header, and Node/Bun fetch both send a manually-set `Cookie`), so the
   worker's existing `getCookie` path accepts it with **no worker change**.
@@ -26,12 +26,13 @@ grabs it, and we assert the round-tripped value.
 
 Targets a **deployed** worker (same philosophy as web e2e). No worker change is
 involved, so the currently deployed worker works as-is; the token just has to
-be seeded into the **same** Upstash that worker reads.
+be seeded into the **same** KV namespace that worker binds as `DROP_STORE`.
 
 ```bash
 DEADROP_API_URL=https://<worker-url> \
-REDIS_REST_URL=<upstash-url> \
-REDIS_REST_TOKEN=<upstash-token> \
+CLOUDFLARE_ACCOUNT_ID=<account-id> \
+CLOUDFLARE_API_TOKEN=<api-token> \
+CLOUDFLARE_KV_NAMESPACE_ID=<namespace-id> \
 pnpm -F cli test:e2e
 ```
 
@@ -50,7 +51,7 @@ pnpm -F cli test:e2e
   flushes). Exit code is meaningful now (0 = verified grab), but we still read
   the value from stdout.
 - **Serial only** (single fork, no file parallelism). The drop token is a
-  single shared Redis key and WebRTC peers are chatty; one flow at a time keeps
+  single shared KV key and WebRTC peers are chatty; one flow at a time keeps
   M1 deterministic.
 
 ## Files
@@ -58,8 +59,5 @@ pnpm -F cli test:e2e
 - `vitest.e2e.config.mts` (package root) — standalone e2e config (run via `-c`
   so the unit config and root workspace ignore these specs).
 - `config.ts` — `apiURL`, `cliEntry`, timeouts.
-- `redis.ts` — Upstash client (copied from `web/api/redis.ts`; M2 will lift).
-- `global-setup.ts` — Vitest globalSetup: seeds the token, returns the teardown
-  that deletes it.
 - `util.ts` — `CliProcess`, `dropCli`/`grabCli`, token helper.
 - `cli-drop-flow.spec.ts` — the M1 spec.

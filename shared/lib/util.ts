@@ -67,4 +67,3 @@ export const parseGrabInput = (input: string): GrabInput => {
   return { id, linkSecret: linkSecret || null };
 };
 
-export const formatDropKey = (id: string) => `drop:${id}`;

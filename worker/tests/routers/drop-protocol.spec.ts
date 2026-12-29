@@ -3,6 +3,7 @@ import {
   PROTOCOL_HEADER,
   PROTOCOL_VERSION,
 } from '@shared/config/protocol';
+import { formatDropKey } from '@shared/lib/kv';
 import { hono } from '../../src/lib/http/core';
 
 vi.mock('../../src/lib/cache', () => ({
@@ -36,13 +37,19 @@ const request = async (
   const app = hono()
     .use(async (c, next) => {
       c.set('ipAddress', '203.0.113.7');
-      c.set('redis', {
-        get: async () => null,
-        hgetall: async () => null,
-      } as never);
       await next();
     })
     .route('/', dropRouter);
+
+  const bindings = {
+    ...env,
+    DROP_STORE: {
+      get: async (key: string) =>
+        key === formatDropKey('drop_1')
+          ? { peerId: 'peer_1', nonce: 'n' }
+          : null,
+    },
+  };
 
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
@@ -53,9 +60,9 @@ const request = async (
     ? app.request(
         '/',
         { method, headers, body: JSON.stringify({ id: 'peer_1' }) },
-        env,
+        bindings,
       )
-    : app.request('/?id=drop_1', { method, headers }, env);
+    : app.request('/?id=drop_1', { method, headers }, bindings);
 };
 
 describe('/drop protocol gate (MIN_PROTOCOL_VERSION=2)', () => {
@@ -74,13 +81,13 @@ describe('/drop protocol gate (MIN_PROTOCOL_VERSION=2)', () => {
   it('accepts newer clients than the floor', async () => {
     const res = await request('POST', String(PROTOCOL_VERSION + 1));
 
-    expect(res.status).not.toBe(426);
+    expect(res.status).toBe(200);
   });
 
   it('gates nothing until the floor is set', async () => {
     const res = await request('POST', undefined, {});
 
-    expect(res.status).not.toBe(426);
+    expect(res.status).toBe(200);
   });
 
   it.each(['POST', 'GET'] as const)(
@@ -88,7 +95,7 @@ describe('/drop protocol gate (MIN_PROTOCOL_VERSION=2)', () => {
     async (method) => {
       const res = await request(method, String(PROTOCOL_VERSION));
 
-      expect(res.status).not.toBe(426);
+      expect(res.status).toBe(200);
     },
   );
 });
