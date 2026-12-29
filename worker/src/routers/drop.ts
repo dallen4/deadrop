@@ -5,6 +5,7 @@ import { AppRouteParts } from '../constants';
 import { hono } from '../lib/http/core';
 import { formatDropKey } from '@shared/lib/kv';
 import { createCacheHandlers } from '../lib/cache';
+import { deleteLegacyDrop, getLegacyDrop } from '../lib/legacy-drops';
 import { checkMaxGrabbers, getPlanLimits } from '../lib/billing';
 import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
@@ -149,7 +150,8 @@ const dropRouter = hono()
       const dropKey = formatDropKey(dropId);
       // Annotated: `web` typechecks this without @cloudflare/workers-types.
       const dropDetails: DropDetails | null =
-        await c.env.DROP_STORE.get<DropDetails>(dropKey, 'json');
+        (await c.env.DROP_STORE.get<DropDetails>(dropKey, 'json')) ??
+        (await getLegacyDrop(c.env, dropKey));
 
       if (!dropDetails) return c.json(SessionNotFound, 404);
 
@@ -179,6 +181,8 @@ const dropRouter = hono()
       const success = await c.env.DROP_STORE.delete(dropKey)
         .then(() => true)
         .catch(() => false);
+
+      await deleteLegacyDrop(c.env, dropKey);
 
       return c.json({ success }, success ? 200 : 500);
     },
