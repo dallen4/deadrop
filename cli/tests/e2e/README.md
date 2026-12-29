@@ -17,7 +17,7 @@ grabs it, and we assert the round-tripped value.
   resolves with the secret scraped from the grabber's `Secret: <value>` line.
   Each spawned process is registered with `onTestFinished` and killed when the
   test ends.
-- **Token bypass:** like web, `global-setup` seeds a one-hour token into Redis.
+- **Token bypass:** like web, `global-setup` seeds a one-hour token into Cloudflare KV.
   The dropper sends it as `Cookie: test-tkn=<token>` (a cookie is just a
   request header, and Node/Bun fetch both send a manually-set `Cookie`), so the
   worker's existing `getCookie` path accepts it with **no worker change**.
@@ -51,7 +51,7 @@ pnpm -F cli test:e2e
   flushes). Exit code is meaningful now (0 = verified grab), but we still read
   the value from stdout.
 - **Serial only** (single fork, no file parallelism). The drop token is a
-  single shared Redis key and WebRTC peers are chatty; one flow at a time keeps
+  single shared KV key and WebRTC peers are chatty; one flow at a time keeps
   M1 deterministic.
 
 ## Files

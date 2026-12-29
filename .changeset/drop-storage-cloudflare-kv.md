@@ -10,5 +10,3 @@ Readers outside the worker (the web captcha route, the three e2e suites, the nig
 The nightly test-token rotation writes the same token to both KV and Redis for now. The deployed worker still validates against Redis while this worker validates against KV, so both stores have to agree for either to authorize a test drop. That keeps the deploy order free: seed, deploy, and re-run in any sequence. The Redis half comes out once the KV worker is live.
 
 `getTestToken` and `verifyTestToken` now live in `shared/tests/token.ts`. `web/pages/api/captcha.ts` previously reached into `web/tests/e2e/util.ts` for the verifier, which forced a `@tests/*` alias into the web tsconfig and pulled a Playwright import into a production route; that alias is removed.
-
-ICE servers now come from Cloudflare's STUN/TURN.

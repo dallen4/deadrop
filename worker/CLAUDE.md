@@ -120,7 +120,7 @@ worker/
 - Main: `src/index.ts`
 - Domain: `deadrop.nieky.dev` (production); `alpha.deadrop.nieky.dev` for `env.alpha` — CI deploys `--env alpha` on pushes to the `alpha` branch, plain `deploy` (production) on pushes to `main` (`.github/workflows/deploy_worker_workflow.yml`)
 - DO: `PeerServerDO` class (binding `PEER_SERVER`) — bindings don't inherit across named environments, so `env.alpha` redeclares its own `PEER_SERVER`/`DROP_STORE` bindings; secrets likewise don't inherit and must be set separately per environment (`wrangler secret put <NAME> --env alpha`)
-- Secrets: `CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`, `TURN_KEY_ID`, `TURN_KEY_API_TOKEN`, `TURSO_PLATFORM_API_TOKEN`, `UPSTASH_REDIS_REST_TOKEN`, `UPSTASH_REDIS_REST_URL`, `WORKER_SERVICE_TOKEN` (`wrangler secret list`)
+- Secrets: `CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`, `TURN_KEY_ID`, `TURN_KEY_API_TOKEN`, `TURSO_PLATFORM_API_TOKEN`, `WORKER_SERVICE_TOKEN` (`wrangler secret list`)
 - Vars: none. Drop limits come from `PLAN_LIMITS` (`shared/config/plans.ts`) for both branches — `getPlanLimits(claims).dailyDrops` resolves anonymous callers to the free tier, so the per-IP and per-user counters share one source of truth (the Turso org slug is likewise the shared `TURSO_ORGANIZATION` constant in `shared/lib/constants.ts`, not an env var)
 - Observability: logs + invocation logs enabled
 
