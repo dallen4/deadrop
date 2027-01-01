@@ -205,6 +205,38 @@ Export the secrets in a vault to stdout in `.env` format.
 deadrop vault export work > .env.work
 ```
 
+#### `vault push`
+
+Copy a vault environment into a hosting or CI platform's own secret store. The vault stays the source of truth: a push adds and overwrites, and never deletes. Values go to the platform's CLI over stdin or a private temp file that is removed afterwards, never as arguments.
+
+```
+deadrop vault push --vercel -e production
+deadrop vault push --vercel -e staging --to preview
+deadrop vault push --github --only API_KEY,DB_URL
+deadrop vault push --wrangler --dry-run
+```
+
+| Option                    | Description                                                                                  |
+| ------------------------- | -------------------------------------------------------------------------------------------- |
+| `-v, --vault <name>`      | Vault to push. Defaults to the active vault.                                                 |
+| `-e, --environment <env>` | Vault environment to push. Defaults to the active environment.                               |
+| `-c, --config <path>`     | Load an explicit config file (JSON or YAML).                                                 |
+| `--to <target>`           | Platform environment to write to. Defaults to the vault environment's name.                  |
+| `--only <names>`          | Push only these secrets, comma-separated.                                                    |
+| `--allow-env <names>`     | Allow loader variables such as `NODE_OPTIONS`, which are refused otherwise.                  |
+| `--dry-run`               | Print the platform, target and secret names, then exit without running anything.             |
+| `-y, --yes`               | Skip the confirmation. Required with `--ci` or without a terminal.                           |
+| `--ci`                    | Authenticate with `DEADROP_API_KEY` and `DEADROP_VAULT_KEY`, same as [`inject --ci`](#inject). |
+
+Pick one platform per push. Its CLI has to be installed and signed in.
+
+- `--wrangler` sets Cloudflare Worker secrets. `--to` is the wrangler environment, and `--to ''` targets the top-level Worker. Use `--name` and `--wrangler-config` to pick the Worker. In CI, set `CLOUDFLARE_API_TOKEN`.
+- `--pages` sets production secrets on the Cloudflare Pages project named by `--project`.
+- `--vercel` sets environment variables on the linked project. Add `--git-branch` with `--to preview` to scope them to one branch. Custom environments need a recent Vercel CLI. In CI, set `VERCEL_TOKEN`, `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID`.
+- `--github` sets Actions secrets on the current repository, or on `--repo`. They are repo-level unless `--to` names a deployment environment. In CI, set `GH_TOKEN` to a token that can write secrets, since the default workflow token can't.
+
+If a platform can't store a value unchanged, the push skips it and names it in a warning. When a push fails partway, it stops and lists what was and wasn't written.
+
 #### `vault import <path>`
 
 Read a `.env` file and add its keys and values to the active vault.
