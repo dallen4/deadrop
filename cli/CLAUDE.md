@@ -22,6 +22,8 @@ cli/
 ├── lib/
 │   ├── auth/       # clerk.ts (getSessionToken(), see Key Patterns) + cache.ts (OS keychain via keytar/Bun.secrets — never plaintext) + the login OAuth loopback server
 │   ├── update/     # Self-update: binary.ts (download+checksum+atomic replace) vs npm.ts (package-manager detection), shared by version.ts/download.ts/checksum.ts
+│   ├── vault-secrets.ts # resolveVaultSecrets: vault/CI resolution + shaping shared by inject and vault push
+│   ├── push/       # vault push: run.ts (stdin/temp-file runner) + one module per platform
 │   ├── process.ts  # runWithEnv: spawns a child with injected env, forwards signals/exit code
 │   ├── config.ts   # cwd-scoped .deadroprc search (cosmiconfig), falling back to global-config.ts; loadConfigFromPath for --config
 │   ├── global-config.ts # Shared default vault config in the OS app-data dir — mirrors desktop's Tauri app_data_dir() so CLI/desktop see the same vault when no project-scoped config exists
@@ -55,6 +57,8 @@ deadrop vault use       # Switch active vault (--environment to also switch env;
 deadrop vault sync      # Sync vault ↔ .env file
 deadrop vault export
 deadrop vault import
+deadrop vault push      # Push secrets to a platform (--wrangler/--pages/--vercel/--github,
+                        # --dry-run to preview)
 deadrop vault drop      # Share a cloud vault over a drop (owner-only, read-only token)
 deadrop vault delete
 deadrop vault env list  # List environments in the active vault
@@ -78,6 +82,13 @@ deadrop apiKeys list    # List the keys for one cloud vault + environment (--jso
 - `actions/drop.ts` and `actions/grab.ts` call `createDropHandlers`/`createGrabHandlers` (`shared/handlers/`) directly with their own `apiUri`/`apiHeaders` — they don't go through `lib/api.ts`'s singleton client
 - `lib/auth/clerk.ts`'s `getSessionToken()` is the single source for fetching a fresh, server-verifiable Clerk token; returns `null` when signed out so callers degrade to anonymous requests — both `drop` and `grab` send `Authorization: Bearer <token>` when present, since the Worker can't rely on a cookie jar that doesn't exist in Node.js
 - All API calls go through the typed Hono RPC client — never use raw `fetch`
+
+### Vault Push (`lib/push/`)
+- Each platform module exports `target()` (validates its options, names the destination) and `push()`; register new ones in `types.ts`, `index.ts` and `core.ts`
+- `fly.ts`, `railway.ts`, `supabase.ts` and `netlify.ts` are written but unregistered until validated against live accounts; their e2e cases are skipped
+- Values travel on stdin (`pipeTo`) or a 0600 temp file (`withSecretFile`), never argv or logs
+- Every platform parses differently: skip a value it can't read back intact via `keepWritable` rather than writing it changed
+- Netlify is the one exception to "no raw `fetch`": its CLI only takes values in argv
 
 ### Database (Drizzle + libsql)
 - Schema defined in `db/vaults.ts`
