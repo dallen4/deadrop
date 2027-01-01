@@ -1,4 +1,4 @@
-import { Command } from 'commander';
+import { Command, Option } from 'commander';
 import { description, version } from './package.json';
 import { createApiKey, listApiKeys } from 'actions/apiKeys';
 import init from 'actions/init';
@@ -20,12 +20,14 @@ import {
   vaultSync,
   vaultUse,
 } from 'actions/vault';
+import { vaultPush } from 'actions/vault/push';
 import logout from 'actions/logout';
 import whoami from 'actions/whoami';
 import update from 'actions/update';
 import { desktopInstall } from 'actions/desktop/install';
 import { desktopUninstall } from 'actions/desktop/uninstall';
 import { displayWelcomeMessage } from 'lib/log';
+import { PLATFORMS, type Platform } from 'lib/push/types';
 
 const deadrop = new Command();
 
@@ -208,6 +210,61 @@ vaultRoot
     'path to write the exported .env file to',
   )
   .action(vaultExport);
+
+const pushTo = (platform: Platform, description: string) =>
+  new Option(`--${platform}`, description).conflicts(
+    PLATFORMS.filter((other) => other !== platform),
+  );
+
+vaultRoot
+  .command('push')
+  .description(
+    `push vault secrets to a hosting or CI platform's secret store
+pick exactly one platform; the vault stays the source of truth`,
+  )
+  .addOption(pushTo('wrangler', 'Cloudflare Worker secrets'))
+  .addOption(pushTo('vercel', 'Vercel environment variables'))
+  .addOption(pushTo('github', 'GitHub Actions secrets'))
+  .addOption(pushTo('pages', 'Cloudflare Pages secrets'))
+  .option(
+    '-v, --vault <name>',
+    'vault to push (defaults to the active vault)',
+  )
+  .option('-e, --environment <env>', 'vault environment to push')
+  .option(
+    '-c, --config <path>',
+    'explicit config file (JSON or YAML)',
+  )
+  .option(
+    '--ci',
+    'authenticate with DEADROP_API_KEY and DEADROP_VAULT_KEY (requires --yes)',
+  )
+  .option(
+    '--only <names>',
+    'push only these secrets, comma-separated',
+  )
+  .option(
+    '--allow-env <names>',
+    'allow pushing loader variables such as NODE_OPTIONS, comma-separated',
+  )
+  .option(
+    '--to <target>',
+    'platform environment to write to (defaults to the vault environment)',
+  )
+  .option('-y, --yes', 'skip the confirmation prompt')
+  .option(
+    '--dry-run',
+    'print what would be pushed without running anything',
+  )
+  .option('--name <worker>', 'wrangler: Worker name')
+  .option('--wrangler-config <path>', 'wrangler: config file path')
+  .option(
+    '--git-branch <branch>',
+    'vercel: limit to one preview branch',
+  )
+  .option('--repo <owner/name>', 'github: repository to write to')
+  .option('--project <name>', 'pages: project to write to')
+  .action(vaultPush);
 
 vaultRoot
   .command('import')
